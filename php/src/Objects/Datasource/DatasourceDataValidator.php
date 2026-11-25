@@ -60,6 +60,18 @@ class DatasourceDataValidator {
                 $errors = [];
                 foreach ($this->validationFields as $validationField) {
                     $fieldName = $validationField->getName();
+
+                    // special case handling for extra_data field
+                    if ($fieldName === 'extra_data') {
+//                        print_r("extra_data");
+
+                        $validation = $validationField->validateValue($dataItem[$fieldName] ?? null);
+                        if ($validation !== true) {
+                            $errors[$fieldName] = $validation;
+                        }
+                        continue;
+                    }
+
                     $validation = $validationField->validateValue($dataItem[$fieldName] ?? null);
                     if ($validation !== true) {
                         $errors[$fieldName] = $validation;
