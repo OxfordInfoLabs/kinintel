@@ -8,7 +8,7 @@ use Kinikit\Persistence\ORM\ActiveRecord;
  * @table ki_validateable_schema
  * @generate
  */
-class ValidateableSchema extends ActiveRecord {
+class ValidatableSchema extends ActiveRecord {
 
     /**
      * @primaryKey
@@ -22,23 +22,23 @@ class ValidateableSchema extends ActiveRecord {
     private int $taxonomyGroupId;
 
     /**
-     * @var mixed
+     * @var array
      * @json
-     * @sqlType JSON
+     * @sqlType LONGTEXT
      */
-    private mixed $taxonomySchema;
+    private array $taxonomySchema;
 
     /**
-     * ValidateableSchema constructor.
+     * ValidatableSchema constructor.
      *
      * @param string $taxonomyKey
      * @param int $taxonomyGroupId
-     * @param mixed $taxonomySchema
+     * @param array $taxonomySchema
      */
     public function __construct(
         string $taxonomyKey = "",
         int $taxonomyGroupId = 0,
-        mixed $taxonomySchema = []
+        array $taxonomySchema = []
     ) {
         $this->taxonomyKey = $taxonomyKey;
         $this->taxonomyGroupId = $taxonomyGroupId ;
@@ -61,11 +61,11 @@ class ValidateableSchema extends ActiveRecord {
         $this->taxonomyGroupId = $taxonomyGroupId;
     }
 
-    public function getTaxonomySchema(): mixed {
+    public function getTaxonomySchema(): array {
         return $this->taxonomySchema;
     }
 
-    public function setTaxonomySchema(mixed $taxonomySchema): void {
+    public function setTaxonomySchema(array $taxonomySchema): void {
         $this->taxonomySchema = $taxonomySchema;
     }
 

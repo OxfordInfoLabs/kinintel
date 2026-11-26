@@ -8,7 +8,7 @@ class DatasourceUpdateResultItemValidationErrors {
      * Collection of validation errors which refer to an item.
      *
      * @param int $itemNumber
-     * @param string[] $validationErrors
+     * @param array $validationErrors
      */
     public function __construct(private int $itemNumber, private array $validationErrors = []) {
     }
@@ -21,7 +21,7 @@ class DatasourceUpdateResultItemValidationErrors {
     }
 
     /**
-     * @return string[]
+     * @return array
      */
     public function getValidationErrors(): array {
         return $this->validationErrors;

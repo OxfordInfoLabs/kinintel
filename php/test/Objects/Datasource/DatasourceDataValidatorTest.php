@@ -2,8 +2,10 @@
 
 namespace Kinintel\Test\Objects\Datasource;
 
+use Kinikit\Core\Validation\FieldValidationError;
 use Kinintel\Objects\Datasource\DatasourceDataValidator;
 use Kinintel\Objects\Datasource\UpdatableDatasource;
+use Kinintel\Services\Taxonomy\ValidatableSchemaService;
 use Kinintel\ValueObjects\Dataset\Field;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateResultItemValidationErrors;
@@ -13,7 +15,7 @@ include_once "autoloader.php";
 
 class DatasourceDataValidatorTest extends TestCase {
 
-    public function testDataReturnedIntactWithNoValidationErrorsForValidatorConfiguredWithRegularFields() {
+    public function testDataReturnedWithNoValidationErrorsForValidatorConfiguredWithRegularFields() {
 
         $validator = new DatasourceDataValidator([
             new Field("name"),
@@ -67,7 +69,6 @@ class DatasourceDataValidatorTest extends TestCase {
         );
     }
 
-
     public function testRequiredValidationErrorReturnedGenerallyForOperationsForRowsWithInsufficientExplicitPrimaryKey(){
 
         $validator = new DatasourceDataValidator([
@@ -100,7 +101,6 @@ class DatasourceDataValidatorTest extends TestCase {
         );
 
     }
-
 
     public function testRequiredValidationErrorReturnedForUpdateAndDeleteOperationsForIdPrimaryKey(){
 
@@ -201,7 +201,6 @@ class DatasourceDataValidatorTest extends TestCase {
 
     }
 
-
     public function testValidationErrorsReturnedAndDataPrunedForValidatorConfiguredWithDatasourceUpdateFieldsAndPruneInvalidItemsSet() {
 
         $validator = new DatasourceDataValidator([
@@ -237,12 +236,12 @@ class DatasourceDataValidatorTest extends TestCase {
         );
     }
 
-    public function testSignalDataReturnedIntactWithNoValidationErrorsForValidatorConfiguredWithExtraDataField() {
+    public function testSignalDataReturnedWithNoValidationErrorsForValidatorConfiguredWithSimpleExtraDataField() {
 
         $validator = new DatasourceDataValidator([
-            new DatasourceUpdateField("signal", "Signal", null, Field::TYPE_STRING),
-            new DatasourceUpdateField("report_date", "Report Date", null, Field::TYPE_DATE_TIME),
-            new DatasourceUpdateField("abuse_type", "Abuse Type", null, Field::TYPE_STRING),
+            new DatasourceUpdateField("signal", "Signal", null, Field::TYPE_STRING, true),
+            new DatasourceUpdateField("report_date", "Report Date", null, Field::TYPE_DATE_TIME, true),
+            new DatasourceUpdateField("abuse_type", "Abuse Type", null, Field::TYPE_STRING, true),
             new DatasourceUpdateField("signal_type", "Signal Type", null, Field::TYPE_STRING),
             new DatasourceUpdateField("predictive", "Predictive", null, Field::TYPE_BOOLEAN),
             new DatasourceUpdateField("confidence_score", "Confidence Score", null, Field::TYPE_INTEGER),
@@ -257,7 +256,10 @@ class DatasourceDataValidatorTest extends TestCase {
                 "signal_type" => "url",
                 "predictive" => true,
                 "confidence_score" => 50,
-                "extra_data" => [],
+                "extra_data" => json_encode([
+                    "name" => "Alice",
+                    "age" => 25,
+                ]),
             ],
             [
                 "signal" => "bob.com",
@@ -266,7 +268,10 @@ class DatasourceDataValidatorTest extends TestCase {
                 "signal_type" => "domain name",
                 "predictive" => false,
                 "confidence_score" => 100,
-                "extra_data" => [],
+                "extra_data" => json_encode([
+                    "name" => "Bob",
+                    "age" => 32,
+                ]),
             ],
             [
                 "signal" => "clark.gov.uk",
@@ -275,7 +280,10 @@ class DatasourceDataValidatorTest extends TestCase {
                 "signal_type" => "hostname",
                 "predictive" => false,
                 "confidence_score" => 0,
-                "extra_data" => [],
+                "extra_data" => json_encode([
+                    "name" => "Clark",
+                    "age" => 77,
+                ]),
             ],
         ];
 
@@ -284,6 +292,382 @@ class DatasourceDataValidatorTest extends TestCase {
         $validationErrors = $validator->validateUpdateData($data, UpdatableDatasource::UPDATE_MODE_ADD);
         $this->assertEquals($expectedData, $data);
         $this->assertEquals([], $validationErrors);
+    }
+
+    public function testSignalDataReturnedWithNoValidationErrorsForValidatorConfiguredWithSingleValidateableExtraDataField() {
+
+        $validatableSchemasService = new ValidatableSchemaService();
+
+        $validatableSchemasService->createTaxonomySchema(
+            taxonomyKey: "test",
+            taxonomyGroupId:  1,
+            taxonomySchema: [
+                [
+                    "name" => "name",
+                    "required" => true,
+                    "alphanumeric" => true,
+                    "maxLength" => 10
+                ],
+                [
+                    "name" => "age",
+                    "required" => true,
+                    "numeric" => true,
+                    "range" => [0, 100]
+                ]
+            ]
+        );
+
+        $validator = new DatasourceDataValidator([
+            new DatasourceUpdateField("signal", "Signal", null, Field::TYPE_STRING, true),
+            new DatasourceUpdateField("report_date", "Report Date", null, Field::TYPE_DATE_TIME, true),
+            new DatasourceUpdateField("abuse_type", "Abuse Type", null, Field::TYPE_STRING, true),
+            new DatasourceUpdateField("signal_type", "Signal Type", null, Field::TYPE_STRING),
+            new DatasourceUpdateField("predictive", "Predictive", null, Field::TYPE_BOOLEAN),
+            new DatasourceUpdateField("confidence_score", "Confidence Score", null, Field::TYPE_INTEGER),
+            new DatasourceUpdateField("extra_data", "Extra Data", null, Field::TYPE_JSON)
+        ]);
+
+        $data = [
+            [
+                "signal" => "https://www.alice.org",
+                "report_date" => date("Y-m-d H:i:s"),
+                "abuse_type" => "malware",
+                "signal_type" => "url",
+                "predictive" => true,
+                "confidence_score" => 50,
+                "extra_data" => json_encode([
+                    "taxonomy_keys" => ["test"],
+                    "name" => "Alice",
+                    "age" => 25,
+                ]),
+            ],
+            [
+                "signal" => "bob.com",
+                "report_date" => date("Y-m-d H:i:s"),
+                "abuse_type" => "phishing",
+                "signal_type" => "domain name",
+                "predictive" => false,
+                "confidence_score" => 100,
+                "extra_data" => json_encode([
+                    "taxonomy_keys" => ["test"],
+                    "name" => "Bob",
+                    "age" => 32,
+                ]),
+            ],
+            [
+                "signal" => "clark.gov.uk",
+                "report_date" => date("Y-m-d H:i:s"),
+                "abuse_type" => "phishing",
+                "signal_type" => "hostname",
+                "predictive" => false,
+                "confidence_score" => 0,
+                "extra_data" => json_encode([
+                    "taxonomy_keys" => ["test"],
+                    "name" => "Clark",
+                    "age" => 77,
+                ]),
+            ],
+        ];
+
+        $expectedData = $data;
+
+        $validationErrors = $validator->validateUpdateData($data, UpdatableDatasource::UPDATE_MODE_ADD);
+        $this->assertEquals($expectedData, $data);
+        $this->assertEquals([], $validationErrors);
+    }
+
+    public function testSignalDataReturnedWithNoValidationErrorsForValidatorConfiguredWithMultipleValidateableExtraDataField() {
+
+        $validatableSchemasService = new ValidatableSchemaService();
+
+        $validatableSchemasService->createTaxonomySchema(
+            taxonomyKey: "test1",
+            taxonomyGroupId:  1,
+            taxonomySchema: [
+                [
+                    "name" => "name",
+                    "required" => true,
+                    "alphanumeric" => true,
+                    "maxLength" => 10
+                ],
+                [
+                    "name" => "age",
+                    "range" => [0, 100]
+                ]
+            ]
+        );
+
+        $validatableSchemasService->createTaxonomySchema(
+            taxonomyKey: "test2",
+            taxonomyGroupId:  1,
+            taxonomySchema: [
+                [
+                    "name" => "name",
+                    "maxLength" => 10
+                ],
+                [
+                    "name" => "age",
+                    "required" => true,
+                    "numeric" => true,
+                ]
+            ]
+        );
+
+        $validator = new DatasourceDataValidator([
+            new DatasourceUpdateField("signal", "Signal", null, Field::TYPE_STRING, true),
+            new DatasourceUpdateField("report_date", "Report Date", null, Field::TYPE_DATE_TIME, true),
+            new DatasourceUpdateField("abuse_type", "Abuse Type", null, Field::TYPE_STRING, true),
+            new DatasourceUpdateField("signal_type", "Signal Type", null, Field::TYPE_STRING),
+            new DatasourceUpdateField("predictive", "Predictive", null, Field::TYPE_BOOLEAN),
+            new DatasourceUpdateField("confidence_score", "Confidence Score", null, Field::TYPE_INTEGER),
+            new DatasourceUpdateField("extra_data", "Extra Data", null, Field::TYPE_JSON)
+        ]);
+
+        $data = [
+            [
+                "signal" => "https://www.alice.org",
+                "report_date" => date("Y-m-d H:i:s"),
+                "abuse_type" => "malware",
+                "signal_type" => "url",
+                "predictive" => true,
+                "confidence_score" => 50,
+                "extra_data" => json_encode([
+                    "taxonomy_keys" => ["test"],
+                    "name" => "Alice",
+                    "age" => 25,
+                ]),
+            ],
+            [
+                "signal" => "bob.com",
+                "report_date" => date("Y-m-d H:i:s"),
+                "abuse_type" => "phishing",
+                "signal_type" => "domain name",
+                "predictive" => false,
+                "confidence_score" => 100,
+                "extra_data" => json_encode([
+                    "taxonomy_keys" => ["test"],
+                    "name" => "Bob",
+                    "age" => 32,
+                ]),
+            ],
+            [
+                "signal" => "clark.gov.uk",
+                "report_date" => date("Y-m-d H:i:s"),
+                "abuse_type" => "phishing",
+                "signal_type" => "hostname",
+                "predictive" => false,
+                "confidence_score" => 0,
+                "extra_data" => json_encode([
+                    "taxonomy_keys" => ["test"],
+                    "name" => "Clark",
+                    "age" => 77,
+                ]),
+            ],
+        ];
+
+        $expectedData = $data;
+
+        $validationErrors = $validator->validateUpdateData($data, UpdatableDatasource::UPDATE_MODE_ADD);
+        $this->assertEquals($expectedData, $data);
+        $this->assertEquals([], $validationErrors);
+    }
+
+    public function testValidationErrorsReturnedWithSignalDataForValidatorConfiguredWithSingleValidateableExtraDataField() {
+
+        $validatableSchemasService = new ValidatableSchemaService();
+
+        $validatableSchemasService->createTaxonomySchema(
+            taxonomyKey: "test",
+            taxonomyGroupId:  1,
+            taxonomySchema: [
+                [
+                    "name" => "name",
+                    "required" => true,
+                    "alphanumeric" => true,
+                    "maxLength" => 10
+                ],
+                [
+                    "name" => "age",
+                    "required" => true,
+                    "numeric" => true,
+                    "range" => [0, 100]
+                ]
+            ]
+        );
+
+        $validator = new DatasourceDataValidator([
+            new DatasourceUpdateField("signal", "Signal", null, Field::TYPE_STRING, true),
+            new DatasourceUpdateField("report_date", "Report Date", null, Field::TYPE_DATE_TIME, true),
+            new DatasourceUpdateField("abuse_type", "Abuse Type", null, Field::TYPE_STRING, true),
+            new DatasourceUpdateField("signal_type", "Signal Type", null, Field::TYPE_STRING),
+            new DatasourceUpdateField("predictive", "Predictive", null, Field::TYPE_BOOLEAN),
+            new DatasourceUpdateField("confidence_score", "Confidence Score", null, Field::TYPE_INTEGER),
+            new DatasourceUpdateField("extra_data", "Extra Data", null, Field::TYPE_JSON)
+        ]);
+
+        $data = [
+            [
+                "signal" => "https://www.alice.org",
+                "report_date" => date("Y-m-d H:i:s"),
+                "abuse_type" => "malware",
+                "signal_type" => "url",
+                "predictive" => true,
+                "confidence_score" => 50,
+                "extra_data" => json_encode([
+                    "taxonomy_keys" => ["test"],
+                    "name" => "Alice",
+                    "age" => -1, // bad age
+                ]),
+            ],
+            [
+                "signal" => "bob.com",
+                "report_date" => date("Y-m-d H:i:s"),
+                "abuse_type" => "phishing",
+                "signal_type" => "domain name",
+                "predictive" => false,
+                "confidence_score" => 100,
+                "extra_data" => json_encode([
+                    "taxonomy_keys" => ["test"],
+                    // missing name
+                    "age" => 32,
+                ]),
+            ],
+            [
+                "signal" => "clark.gov.uk",
+                "report_date" => date("Y-m-d H:i:s"),
+                "abuse_type" => "phishing",
+                "signal_type" => "hostname",
+                "predictive" => false,
+                "confidence_score" => 0,
+                "extra_data" => json_encode([
+                    "taxonomy_keys" => ["test"],
+                    "name" => "ReallyLongName", // bad name
+                    "age" => "seventy-seven", // bad age
+                ]),
+            ],
+        ];
+
+        $expectedData = $data;
+
+        $validationErrors = $validator->validateUpdateData($data, UpdatableDatasource::UPDATE_MODE_ADD);
+        $this->assertEquals($expectedData, $data);
+        $this->assertEquals(
+            [
+                new DatasourceUpdateResultItemValidationErrors(
+                    0,
+                    [
+                        "extra_data" => [
+                            [
+                                "age" => [
+                                    "numeric" => new FieldValidationError(
+                                        "age",
+                                        "numeric",
+                                        "Value must be numeric"
+                                    ),
+                                    "range" => new FieldValidationError(
+                                        "age",
+                                        "range",
+                                        "Value must be between 0 and 100"
+                                    )
+                                ]
+                            ]
+                        ]
+                    ]
+                ),
+                new DatasourceUpdateResultItemValidationErrors(
+                    1,
+                    [
+                        "extra_data" => [
+                           [
+                               "name" => [
+                                   "required" => new FieldValidationError(
+                                       "name",
+                                       "required",
+                                       "This field is required"
+                                   )
+                               ]
+                           ]
+                        ]
+                    ]
+                ),
+                new DatasourceUpdateResultItemValidationErrors(
+                    2,
+                    [
+                        "extra_data" => [
+                            [
+                                "age" => [
+                                    "numeric" => new FieldValidationError(
+                                        "age",
+                                        "numeric",
+                                        "Value must be numeric"
+                                    ),
+                                    "range" => new FieldValidationError(
+                                        "age",
+                                        "range",
+                                        "Value must be between 0 and 100"
+                                    ),
+                                ],
+                                "name" => [
+                                    "maxLength" => new FieldValidationError(
+                                        "name",
+                                        "maxLength",
+                                        "Value must be no greater than 10 characters"
+                                    ),
+                                ]
+                            ]
+                        ]
+                    ]
+                ),
+            ],
+            $validationErrors
+        );
+    }
+
+    public function testHandlesCaseForSignalDataWithValidatableExtraDataFieldWhereTaxonomyKeyIsInvalid() {
+
+        $validator = new DatasourceDataValidator([
+            new DatasourceUpdateField("signal", "Signal", null, Field::TYPE_STRING, true),
+            new DatasourceUpdateField("report_date", "Report Date", null, Field::TYPE_DATE_TIME, true),
+            new DatasourceUpdateField("abuse_type", "Abuse Type", null, Field::TYPE_STRING, true),
+            new DatasourceUpdateField("signal_type", "Signal Type", null, Field::TYPE_STRING),
+            new DatasourceUpdateField("predictive", "Predictive", null, Field::TYPE_BOOLEAN),
+            new DatasourceUpdateField("confidence_score", "Confidence Score", null, Field::TYPE_INTEGER),
+            new DatasourceUpdateField("extra_data", "Extra Data", null, Field::TYPE_JSON)
+        ]);
+
+        $data = [
+            [
+                "signal" => "https://www.alice.org",
+                "report_date" => date("Y-m-d H:i:s"),
+                "abuse_type" => "malware",
+                "signal_type" => "url",
+                "predictive" => true,
+                "confidence_score" => 50,
+                "extra_data" => json_encode([
+                    "taxonomy_keys" => ["doesNotExist"], // invalid taxonomy key
+                    "name" => "Alice",
+                    "age" => 25,
+                ]),
+            ]
+        ];
+
+        $expectedData = $data;
+
+        $validationErrors = $validator->validateUpdateData($data, UpdatableDatasource::UPDATE_MODE_ADD);
+        $this->assertEquals($expectedData, $data);
+        $this->assertEquals(
+            [
+                new DatasourceUpdateResultItemValidationErrors(
+                    0,
+                    [
+                        "extra_data" => [
+                            "taxonomy_keys" => "Taxonomy keys contain invalid keys"
+                        ]
+                    ]
+                ),
+            ],
+            $validationErrors
+        );
     }
 
 }

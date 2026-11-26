@@ -2,6 +2,10 @@
 
 namespace Kinintel\Objects\Datasource;
 
+use Exception;
+use Kinikit\Core\DependencyInjection\Container;
+use Kinikit\Core\Validation\Validator;
+use Kinintel\Services\Taxonomy\ValidatableSchemaService;
 use Kinintel\ValueObjects\Dataset\Field;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateResultItemValidationErrors;
@@ -23,11 +27,24 @@ class DatasourceDataValidator {
     private $validationFields = [];
 
     /**
+     * @var ValidatableSchemaService
+     */
+    private ValidatableSchemaService $validateableSchemaService;
+
+    private Validator $validator;
+
+    /**
      * Construct with an array of validation fields
      *
      * @param array $fields
      */
-    public function __construct(?array $fields = []) {
+    public function __construct(
+        ?array $fields = [],
+        ?ValidatableSchemaService $validateableSchemaService = null,
+        ?Validator $validator = null
+    ) {
+        $this->validateableSchemaService = $validateableSchemaService ?? new ValidatableSchemaService();
+
         foreach ($fields ?? [] as $field) {
             if (($field instanceof DatasourceUpdateField) && sizeof($field->returnValidators()))
                 $this->validationFields[] = $field;
@@ -36,6 +53,8 @@ class DatasourceDataValidator {
             if ($field->getType() === Field::TYPE_ID)
                 $this->idField = $field;
         }
+
+        $this->validator = $validator ?? Container::instance()->get(Validator::class);
     }
 
 
@@ -63,12 +82,25 @@ class DatasourceDataValidator {
 
                     // special case handling for extra_data field
                     if ($fieldName === 'extra_data') {
-//                        print_r("extra_data");
+                        $extraData = $dataItem[$fieldName] ?? null;
 
-                        $validation = $validationField->validateValue($dataItem[$fieldName] ?? null);
+                        // initial validation (make sure it is a valid JSON string)
+                        $validation = $validationField->validateValue($extraData);
+
+                        // move on if initial validation fails
                         if ($validation !== true) {
                             $errors[$fieldName] = $validation;
+                            continue;
                         }
+
+                        $decodedExtraData = json_decode($extraData, true);
+
+                        $extraDataErrors = $this->validateTaxonomyData($decodedExtraData);
+
+                        if ($extraDataErrors) {
+                            $errors[$fieldName] = $extraDataErrors;
+                        }
+
                         continue;
                     }
 
@@ -97,10 +129,45 @@ class DatasourceDataValidator {
             }
         }
 
-        $validationErrors = array_reverse($validationErrors);
-
-        return $validationErrors;
+        return array_reverse($validationErrors);
     }
 
+    private function validateTaxonomyData($extraData): array {
+
+        $errors = [];
+
+        if (!isset($extraData["taxonomy_keys"])) {
+            return $errors;
+        }
+
+        $taxonomyKeys = $extraData["taxonomy_keys"];
+
+        if (!is_array($taxonomyKeys)) {
+            return [
+                "taxonomy_keys" => "Taxonomy keys must be an array"
+            ];
+        }
+
+        try {
+            $combinedValidatableSchema = $this->validateableSchemaService
+                ->getCombinedTaxonomySchema($taxonomyKeys);
+        } catch (Exception) {
+            return [
+                "taxonomy_keys" => "Taxonomy keys contain invalid keys"
+            ];
+        }
+
+        // remove the taxonomy keys from the extra data
+        unset($extraData["taxonomy_keys"]);
+
+        // validate the rest of the extra data using the combined validated schema
+        $errorCheck = $this->validator->validateArray($extraData, $combinedValidatableSchema);
+
+        if ($errorCheck) {
+            $errors[] = $errorCheck;
+        }
+
+        return $errors;
+    }
 
 }
