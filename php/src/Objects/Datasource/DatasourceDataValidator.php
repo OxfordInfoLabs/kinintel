@@ -5,7 +5,7 @@ namespace Kinintel\Objects\Datasource;
 use Exception;
 use Kinikit\Core\DependencyInjection\Container;
 use Kinikit\Core\Validation\Validator;
-use Kinintel\Services\Taxonomy\ValidatableSchemaService;
+use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
 use Kinintel\ValueObjects\Dataset\Field;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateResultItemValidationErrors;
@@ -27,23 +27,25 @@ class DatasourceDataValidator {
     private $validationFields = [];
 
     /**
-     * @var ValidatableSchemaService
+     * @var ValidatableTaxonomyService
      */
-    private ValidatableSchemaService $validateableSchemaService;
+    private ValidatableTaxonomyService $validateableSchemaService;
 
     private Validator $validator;
 
     /**
      * Construct with an array of validation fields
      *
-     * @param array $fields
+     * @param array|null $fields
+     * @param ValidatableTaxonomyService|null $validateableSchemaService
+     * @param Validator|null $validator
      */
     public function __construct(
-        ?array $fields = [],
-        ?ValidatableSchemaService $validateableSchemaService = null,
-        ?Validator $validator = null
+        ?array                      $fields = [],
+        ?ValidatableTaxonomyService $validateableSchemaService = null,
+        ?Validator                  $validator = null
     ) {
-        $this->validateableSchemaService = $validateableSchemaService ?? new ValidatableSchemaService();
+        $this->validateableSchemaService = $validateableSchemaService ?? new ValidatableTaxonomyService();
 
         foreach ($fields ?? [] as $field) {
             if (($field instanceof DatasourceUpdateField) && sizeof($field->returnValidators()))
@@ -63,8 +65,10 @@ class DatasourceDataValidator {
      * for efficiency reasons we doctor the passed array directly to remove
      * items which fail validation and return an array of validation errors.
      *
-     * @param mixed[] $data
+     * @param array $data
      * @param $updateMode
+     * @param bool $pruneInvalidItems
+     *
      * @return DatasourceUpdateResultItemValidationErrors[]
      */
     public function validateUpdateData(&$data, $updateMode, $pruneInvalidItems = false) {
@@ -93,7 +97,19 @@ class DatasourceDataValidator {
                             continue;
                         }
 
-                        $decodedExtraData = json_decode($extraData, true);
+                        // handle all formats for extra_data field
+                        if (is_string($extraData)) {
+                            $decodedExtraData = json_decode($extraData, true);
+                        }
+                        else if (is_array($extraData)) {
+                            $decodedExtraData = $extraData;
+                        }
+                        else {
+                            $errors[$fieldName] = [
+                                "extra_data" => "Invalid format for extra_data field"
+                            ];
+                            continue;
+                        }
 
                         $extraDataErrors = $this->validateTaxonomyData($decodedExtraData);
 
@@ -108,14 +124,15 @@ class DatasourceDataValidator {
                     if ($validation !== true) {
                         $errors[$fieldName] = $validation;
                     }
-
                 }
 
                 if ($this->idField){
                     $idFieldName = $this->idField->getName();
                     $idFieldHasValue = isset($dataItem[$idFieldName]);
+
                     if (($updateMode == UpdatableDatasource::UPDATE_MODE_ADD) && $idFieldHasValue )
                         $errors[$idFieldName] = "Value should not be supplied for $idFieldName when adding new items";
+
                     if (($updateMode !== UpdatableDatasource::UPDATE_MODE_ADD) && !$idFieldHasValue)
                         $errors[$idFieldName] = "Value required for $idFieldName for $updateMode of items";
                 }
@@ -132,7 +149,14 @@ class DatasourceDataValidator {
         return array_reverse($validationErrors);
     }
 
-    private function validateTaxonomyData($extraData): array {
+    /**
+     * Function to validate Extra data using a validatable taxonomy schema
+     *
+     * @param array $extraData
+     *
+     * @return array|string[]
+     */
+    private function validateTaxonomyData(array $extraData): array {
 
         $errors = [];
 
@@ -142,6 +166,12 @@ class DatasourceDataValidator {
 
         $taxonomyKeys = $extraData["taxonomy_keys"];
 
+        if (empty($taxonomyKeys)) {
+            return [
+                "taxonomy_keys" => "Taxonomy keys cannot be empty"
+            ];
+        }
+
         if (!is_array($taxonomyKeys)) {
             return [
                 "taxonomy_keys" => "Taxonomy keys must be an array"
@@ -150,7 +180,7 @@ class DatasourceDataValidator {
 
         try {
             $combinedValidatableSchema = $this->validateableSchemaService
-                ->getCombinedTaxonomySchema($taxonomyKeys);
+                ->getCombinedValidatableTaxonomySchema($taxonomyKeys);
         } catch (Exception) {
             return [
                 "taxonomy_keys" => "Taxonomy keys contain invalid keys"
@@ -163,8 +193,11 @@ class DatasourceDataValidator {
         // validate the rest of the extra data using the combined validated schema
         $errorCheck = $this->validator->validateArray($extraData, $combinedValidatableSchema);
 
-        if ($errorCheck) {
-            $errors[] = $errorCheck;
+        // Flatten the error objects to their messages
+        foreach ($errorCheck as $fieldName => $fieldErrors) {
+            foreach ($fieldErrors as $rule => $fieldError) {
+                $errors[$fieldName][$rule] = $fieldError->getErrorMessage();
+            }
         }
 
         return $errors;

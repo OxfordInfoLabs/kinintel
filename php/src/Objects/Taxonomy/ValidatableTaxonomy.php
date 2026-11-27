@@ -8,7 +8,7 @@ use Kinikit\Persistence\ORM\ActiveRecord;
  * @table ki_validateable_schema
  * @generate
  */
-class ValidatableSchema extends ActiveRecord {
+class ValidatableTaxonomy extends ActiveRecord {
 
     /**
      * @primaryKey
