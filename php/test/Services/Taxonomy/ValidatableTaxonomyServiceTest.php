@@ -2,6 +2,7 @@
 
 namespace Kinintel\Test\Services\Taxonomy;
 
+use Exception;
 use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
 use Kinikit\Core\DependencyInjection\Container;
 use Kinikit\Persistence\ORM\Exception\ObjectNotFoundException;
@@ -27,12 +28,20 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         }
     }
 
-    public function testCanCreateAndRetrieveATaxonomySchema() {
+    /**
+     * @throws Exception
+     */
+    public function testCanCreateAndRetrieveATaxonomySchemaWithANumericFieldValidator() {
 
         $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
-            taxonomyKey:  "test",
-            taxonomyGroupId:  1,
-            taxonomySchema: []
+            taxonomyKey: "test",
+            taxonomyGroupId: 1,
+            taxonomySchema: [
+                [
+                    "name" => "numericTest",
+                    "numeric" => true
+                ],
+            ]
         );
 
         $this->assertEquals("test", $schemaKey);
@@ -41,9 +50,53 @@ class ValidatableTaxonomyServiceTest extends TestBase {
 
         $this->assertEquals("test", $schema->getTaxonomyKey());
         $this->assertEquals(1, $schema->getTaxonomyGroupId());
-        $this->assertEquals([], $schema->getTaxonomySchema());
+        $this->assertEquals(
+            [
+                [
+                    "name" => "numericTest",
+                    "numeric" => true
+                ],
+            ],
+            $schema->getTaxonomySchema()
+        );
     }
 
+    /**
+     * @throws Exception
+     */
+    public function testCanCreateAndRetrieveATaxonomySchemaWithAnAlphanumericFieldValidator() {
+
+        $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
+            taxonomyKey: "test",
+            taxonomyGroupId: 1,
+            taxonomySchema: [
+                [
+                    "name" => "alphanumericTest",
+                    "alphanumeric" => true
+                ],
+            ]
+        );
+
+        $this->assertEquals("test", $schemaKey);
+
+        $schema = $this->validateableSchemaService->getValidatableTaxonomy("test");
+
+        $this->assertEquals("test", $schema->getTaxonomyKey());
+        $this->assertEquals(1, $schema->getTaxonomyGroupId());
+        $this->assertEquals(
+            [
+                [
+                    "name" => "alphanumericTest",
+                    "alphanumeric" => true
+                ],
+            ],
+            $schema->getTaxonomySchema()
+        );
+    }
+
+    /**
+     * @throws Exception
+     */
     public function testCanCreateAndRetrieveATaxonomySchemaWithADateFieldValidator() {
 
         $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
@@ -51,7 +104,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             taxonomyGroupId: 1,
             taxonomySchema: [
                 [
-                    "name" => "testDate",
+                    "name" => "dateTest",
                     "date" => "Y-m-d"
                 ],
             ]
@@ -66,7 +119,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         $this->assertEquals(
             [
                 [
-                    "name" => "testDate",
+                    "name" => "dateTest",
                     "date" => "Y-m-d"
                 ],
             ],
@@ -74,6 +127,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         );
     }
 
+    /**
+     * @throws Exception
+     */
     public function testCanCreateAndRetrieveATaxonomySchemaWithAnEqualsFieldValidator() {
 
         $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
@@ -81,8 +137,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             taxonomyGroupId: 1,
             taxonomySchema: [
                 [
-                    "name" => "testEquals",
-                    "equals" => "equalsTrue"
+                    "name" => "equalsTest",
+                    "equals" => true
                 ],
             ]
         );
@@ -96,14 +152,17 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         $this->assertEquals(
             [
                 [
-                    "name" => "testEquals",
-                    "equals" => "equalsTrue"
+                    "name" => "equalsTest",
+                    "equals" => true
                 ],
             ],
             $schema->getTaxonomySchema()
         );
     }
 
+    /**
+     * @throws Exception
+     */
     public function testCanCreateAndRetrieveATaxonomySchemaWithALengthFieldValidator() {
 
         $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
@@ -111,11 +170,11 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             taxonomyGroupId: 1,
             taxonomySchema: [
                 [
-                    "name" => "testMinLength",
+                    "name" => "minLengthTest",
                     "minLength" => 10
                 ],
                 [
-                    "name" => "testMaxLength",
+                    "name" => "maxLengthTest",
                     "maxLength" => 20
                 ],
             ]
@@ -130,11 +189,11 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         $this->assertEquals(
             [
                 [
-                    "name" => "testMinLength",
+                    "name" => "minLengthTest",
                     "minLength" => 10
                 ],
                 [
-                    "name" => "testMaxLength",
+                    "name" => "maxLengthTest",
                     "maxLength" => 20
                 ],
             ],
@@ -142,36 +201,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         );
     }
 
-    public function testCanCreateAndRetrieveATaxonomySchemaWithAnObjectFieldValidator() {
-
-        $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
-            taxonomyKey: "test",
-            taxonomyGroupId: 1,
-            taxonomySchema: [
-                [
-                    "name" => "testObject",
-                    "object" => true
-                ]
-            ]
-        );
-
-        $this->assertEquals("test", $schemaKey);
-
-        $schema = $this->validateableSchemaService->getValidatableTaxonomy("test");
-
-        $this->assertEquals("test", $schema->getTaxonomyKey());
-        $this->assertEquals(1, $schema->getTaxonomyGroupId());
-        $this->assertEquals(
-            [
-                [
-                    "name" => "testObject",
-                    "object" => true
-                ]
-            ],
-            $schema->getTaxonomySchema()
-        );
-    }
-
+    /**
+     * @throws Exception
+     */
     public function testCanCreateAndRetrieveATaxonomySchemaWithARangeFieldValidator() {
 
         $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
@@ -179,15 +211,15 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             taxonomyGroupId: 1,
             taxonomySchema: [
                 [
-                    "name" => "testRange",
+                    "name" => "rangeTest",
                     "range" => [18, 65]
                 ],
                 [
-                    "name" => "testMinRange",
+                    "name" => "minRangeTest",
                     "min" => 18
                 ],
                 [
-                    "name" => "testMaxRange",
+                    "name" => "maxRangeTest",
                     "max" => 65
                 ]
             ]
@@ -202,15 +234,15 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         $this->assertEquals(
             [
                 [
-                    "name" => "testRange",
+                    "name" => "rangeTest",
                     "range" => [18, 65]
                 ],
                 [
-                    "name" => "testMinRange",
+                    "name" => "minRangeTest",
                     "min" => 18
                 ],
                 [
-                    "name" => "testMaxRange",
+                    "name" => "maxRangeTest",
                     "max" => 65
                 ]
             ],
@@ -218,6 +250,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         );
     }
 
+    /**
+     * @throws Exception
+     */
     public function testCanCreateAndRetrieveATaxonomySchemaWithARegexpFieldValidator() {
 
         $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
@@ -225,7 +260,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             taxonomyGroupId: 1,
             taxonomySchema: [
                 [
-                    "name" => "testRegexp",
+                    "name" => "regexpTest",
                     "regexp" => "[0-9a-z]"
                 ]
             ]
@@ -240,7 +275,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         $this->assertEquals(
             [
                 [
-                    "name" => "testRegexp",
+                    "name" => "regexpTest",
                     "regexp" => "[0-9a-z]"
                 ]
             ],
@@ -248,14 +283,17 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         );
     }
 
-    public function testCanCreateAndRetrieveATaxonomySchemaWithARequiredEitherValidator() {
+    /**
+     * @throws Exception
+     */
+    public function testCanCreateAndRetrieveATaxonomySchemaWithARequiredEitherFieldValidator() {
 
         $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
             taxonomyKey: "test",
             taxonomyGroupId: 1,
             taxonomySchema: [
                 [
-                    "name" => "testEither",
+                    "name" => "eitherTest",
                     "requiredEither" => true
                 ]
             ]
@@ -270,7 +308,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         $this->assertEquals(
             [
                 [
-                    "name" => "testEither",
+                    "name" => "eitherTest",
                     "requiredEither" => true
                 ]
             ],
@@ -278,6 +316,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         );
     }
 
+    /**
+     * @throws Exception
+     */
     public function testCanCreateAndRetrieveATaxonomySchemaWithARequiredFieldValidator() {
 
         $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
@@ -285,7 +326,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             taxonomyGroupId: 1,
             taxonomySchema: [
                 [
-                    "name" => "testField",
+                    "name" => "fieldTest",
                     "required" => true
                 ]
             ]
@@ -300,7 +341,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         $this->assertEquals(
             [
                 [
-                    "name" => "testField",
+                    "name" => "fieldTest",
                     "required" => true
                 ]
             ],
@@ -308,6 +349,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         );
     }
 
+    /**
+     * @throws Exception
+     */
     public function testCanCreateAndRetrieveATaxonomySchemaWithAValuesFieldValidator() {
 
         $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
@@ -315,7 +359,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             taxonomyGroupId: 1,
             taxonomySchema: [
                 [
-                    "name" => "testValues",
+                    "name" => "valuesTest",
                     "values" => [
                         ["label" => "Red", "value" => "red"],
                         ["label" => "Blue", "value" => "blue"]
@@ -333,7 +377,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         $this->assertEquals(
             [
                 [
-                    "name" => "testValues",
+                    "name" => "valuesTest",
                     "values" => [
                         ["label" => "Red", "value" => "red"],
                         ["label" => "Blue", "value" => "blue"]
@@ -344,16 +388,226 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         );
     }
 
+    /**
+     * @throws Exception
+     */
+    public function testCanCreateAndRetrieveATaxonomySchemaWithSpecialCaseFieldValidators() {
+
+        $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
+            taxonomyKey: "test",
+            taxonomyGroupId: 1,
+            taxonomySchema: [
+                [
+                    "name" => "emailTest",
+                    "email" => true
+                ],
+                [
+                    "name" => "passwordTest",
+                    "password" => true
+                ]
+            ]
+        );
+
+        $this->assertEquals("test", $schemaKey);
+
+        $schema = $this->validateableSchemaService->getValidatableTaxonomy("test");
+
+        $this->assertEquals("test", $schema->getTaxonomyKey());
+        $this->assertEquals(1, $schema->getTaxonomyGroupId());
+        $this->assertEquals(
+            [
+                [
+                    "name" => "emailTest",
+                    "email" => true
+                ],
+                [
+                    "name" => "passwordTest",
+                    "password" => true
+                ]
+            ],
+            $schema->getTaxonomySchema()
+        );
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function testSavingAnTaxonomySchemaWithAndExistingKeyThrowsAnException() {
+
+        $this->validateableSchemaService->createValidatableTaxonomy(
+            taxonomyKey: "testExisting",
+            taxonomyGroupId: 1,
+            taxonomySchema: [
+                [
+                    "name" => "equalsTest",
+                    "equals" => true
+                ]
+            ]
+        );
+
+        try {
+            $this->validateableSchemaService->createValidatableTaxonomy(
+                taxonomyKey: "testExisting",
+                taxonomyGroupId: 2,
+                taxonomySchema: [
+                    [
+                        "name" => "dateTest",
+                        "date" => "Y-m-d"
+                    ]
+                ]
+            );
+            $this->fail("Expected an exception to be thrown");
+        } catch (Exception $e) {
+            $this->assertEquals("Taxonomy with key testExisting already exists", $e->getMessage());
+        }
+
+        // make sure it wasn't changed
+        $taxonomy = $this->validateableSchemaService->getValidatableTaxonomy("testExisting");
+
+        $this->assertEquals("testExisting", $taxonomy->getTaxonomyKey());
+        $this->assertEquals(1, $taxonomy->getTaxonomyGroupId());
+        $this->assertEquals(
+            [
+                [
+                    "name" => "equalsTest",
+                    "equals" => "true"
+                ]
+            ],
+            $taxonomy->getTaxonomySchema()
+        );
+    }
+
+    public function testSavingAnEmptyTaxonomySchemaThrowsAnException() {
+
+
+        try {
+            $this->validateableSchemaService->createValidatableTaxonomy(
+                taxonomyKey: "testEmpty",
+                taxonomyGroupId: 1,
+                taxonomySchema: []
+            );
+            $this->fail("Expected an exception to be thrown");
+        } catch (Exception $e) {
+            $this->assertEquals("Taxonomy schema cannot be empty", $e->getMessage());
+        }
+
+        // make sure it wasn't created
+        $this->expectException(ObjectNotFoundException::class);
+        $this->validateableSchemaService->getValidatableTaxonomy("testEmpty");
+    }
+
+    public function testSavingATaxonomySchemaWithNoFieldNameThrowsAnException() {
+
+
+        try {
+            $this->validateableSchemaService->createValidatableTaxonomy(
+                taxonomyKey: "testNoName",
+                taxonomyGroupId: 1,
+                taxonomySchema: [
+                    [
+                        "required" => true
+                    ]
+                ]
+            );
+            $this->fail("Expected an exception to be thrown");
+        } catch (Exception $e) {
+            $this->assertEquals("Taxonomy schema provided is invalid", $e->getMessage());
+        }
+
+        // make sure it wasn't created
+        $this->expectException(ObjectNotFoundException::class);
+        $this->validateableSchemaService->getValidatableTaxonomy("testNoName");
+    }
+
+    public function testSavingATaxonomySchemaWithAnEmptyFieldNameThrowsAnException() {
+
+
+        try {
+            $this->validateableSchemaService->createValidatableTaxonomy(
+                taxonomyKey: "testEmptyName",
+                taxonomyGroupId: 1,
+                taxonomySchema: [
+                    [
+                        "name" => "",
+                        "required" => true
+                    ]
+                ]
+            );
+            $this->fail("Expected an exception to be thrown");
+        } catch (Exception $e) {
+            $this->assertEquals("Taxonomy schema provided is invalid", $e->getMessage());
+        }
+
+        // make sure it wasn't created
+        $this->expectException(ObjectNotFoundException::class);
+        $this->validateableSchemaService->getValidatableTaxonomy("testEmptyName");
+    }
+
+    public function testSavingATaxonomySchemaWithANullFieldNameThrowsAnException() {
+
+
+        try {
+            $this->validateableSchemaService->createValidatableTaxonomy(
+                taxonomyKey: "testNullName",
+                taxonomyGroupId: 1,
+                taxonomySchema: [
+                    [
+                        "name" => null,
+                        "required" => true
+                    ]
+                ]
+            );
+            $this->fail("Expected an exception to be thrown");
+        } catch (Exception $e) {
+            $this->assertEquals("Taxonomy schema provided is invalid", $e->getMessage());
+        }
+
+        // make sure it wasn't created
+        $this->expectException(ObjectNotFoundException::class);
+        $this->validateableSchemaService->getValidatableTaxonomy("testNullName");
+    }
+
+    public function testRetrievingANonExistentTaxonomyThrowsAnException() {
+
+        $this->expectException(ObjectNotFoundException::class);
+
+        $this->validateableSchemaService->getValidatableTaxonomy("non_existent_taxonomy");
+    }
+
+    /**
+     * @throws Exception
+     */
     public function testCanRetrieveAllTaxonomySchemasForAGroupId() {
 
         $this->validateableSchemaService->createValidatableTaxonomy(
-            taxonomyKey: "test", taxonomyGroupId: 1, taxonomySchema: []
+            taxonomyKey: "test",
+            taxonomyGroupId: 1,
+            taxonomySchema: [
+                [
+                    "name" => "groupTest",
+                    "required" => true
+                ]
+            ]
         );
         $this->validateableSchemaService->createValidatableTaxonomy(
-            taxonomyKey: "test2", taxonomyGroupId: 1, taxonomySchema: []
+            taxonomyKey: "test2",
+            taxonomyGroupId: 1,
+            taxonomySchema: [
+                [
+                    "name" => "groupTest",
+                    "required" => true
+                ]
+            ]
         );
         $this->validateableSchemaService->createValidatableTaxonomy(
-            taxonomyKey: "test3", taxonomyGroupId: 2, taxonomySchema: []
+            taxonomyKey: "test3",
+            taxonomyGroupId: 2,
+            taxonomySchema: [
+                [
+                    "name" => "groupTest",
+                    "required" => true
+                ]
+            ]
         );
 
         $schemas = $this->validateableSchemaService->getValidatableTaxonomiesForGroupId(1);
@@ -363,10 +617,20 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         $this->assertEquals("test2", $schemas[1]->getTaxonomyKey());
     }
 
+    /**
+     * @throws Exception
+     */
     public function testCanDeleteATaxonomySchema() {
 
         $this->validateableSchemaService->createValidatableTaxonomy(
-            taxonomyKey: "test", taxonomyGroupId: 1, taxonomySchema: []
+            taxonomyKey: "test",
+            taxonomyGroupId: 1,
+            taxonomySchema: [
+                [
+                    "name" => "deleteTest",
+                    "required" => true
+                ]
+            ]
         );
 
         $this->validateableSchemaService->removeValidatableTaxonomy("test");

@@ -45,7 +45,10 @@ class DatasourceDataValidator {
         ?ValidatableTaxonomyService $validateableSchemaService = null,
         ?Validator                  $validator = null
     ) {
-        $this->validateableSchemaService = $validateableSchemaService ?? new ValidatableTaxonomyService();
+        $this->validator = $validator ?? Container::instance()->get(Validator::class);
+        $this->validateableSchemaService = $validateableSchemaService ?? new ValidatableTaxonomyService(
+            $this->validator
+        );
 
         foreach ($fields ?? [] as $field) {
             if (($field instanceof DatasourceUpdateField) && sizeof($field->returnValidators()))
@@ -56,7 +59,6 @@ class DatasourceDataValidator {
                 $this->idField = $field;
         }
 
-        $this->validator = $validator ?? Container::instance()->get(Validator::class);
     }
 
 

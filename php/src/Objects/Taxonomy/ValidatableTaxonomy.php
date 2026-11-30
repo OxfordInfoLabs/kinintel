@@ -5,7 +5,7 @@ namespace Kinintel\Objects\Taxonomy;
 use Kinikit\Persistence\ORM\ActiveRecord;
 
 /**
- * @table ki_validateable_schema
+ * @table ki_validatable_taxonomy
  * @generate
  */
 class ValidatableTaxonomy extends ActiveRecord {
