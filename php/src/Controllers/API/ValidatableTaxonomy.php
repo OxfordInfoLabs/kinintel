@@ -70,7 +70,7 @@ class ValidatableTaxonomy {
      *
      * @return void
      */
-    public function deleteValidatableTaxonomy(string $taxonomyKey,): void {
+    public function deleteValidatableTaxonomy(string $taxonomyKey): void {
         $this->validatableTaxonomyService->removeValidatableTaxonomy(
             taxonomyKey: $taxonomyKey
         );
