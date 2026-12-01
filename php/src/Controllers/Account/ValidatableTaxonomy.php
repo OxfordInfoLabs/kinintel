@@ -1,7 +1,7 @@
 <?php
 
 
-namespace Kinintel\Controllers\API;
+namespace Kinintel\Controllers\Account;
 
 
 use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
