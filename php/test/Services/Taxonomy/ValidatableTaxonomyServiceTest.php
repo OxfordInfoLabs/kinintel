@@ -42,7 +42,6 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             taxonomySchema: [
                 [
                     "nameValidation" => "nameValidationTest",
-                    "numeric" => true
                 ],
             ]
         );

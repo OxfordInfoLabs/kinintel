@@ -4,12 +4,23 @@ namespace Kinintel\Objects\FieldValidator;
 
 class JSONFieldValidator implements FieldValidator {
 
+    private ?array $taxonomyKeys;
+    private ?array $taxonomyKeysProperty;
+
+    public function __construct(
+        ?array $taxonomyKeys = null,
+        ?array $taxonomyKeysProperty = null
+    ) {
+        $this->taxonomyKeys = $taxonomyKeys;
+        $this->taxonomyKeysProperty = $taxonomyKeysProperty;
+    }
+
     /**
      * Validate JSON field value - ensure it's json encodable.
      *
      * @param $value
      * @param $field
-     * @return void
+     * @return string|bool
      */
     public function validateValue($value, $field) {
 
@@ -24,6 +35,7 @@ class JSONFieldValidator implements FieldValidator {
             return true;
         }
 
+        // ToDo: Include checks against validatable schemas
 
     }
 }

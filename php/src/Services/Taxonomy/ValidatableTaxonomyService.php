@@ -151,7 +151,9 @@ class ValidatableTaxonomyService {
      * Function to verify that a taxonomy schema contains correctly formatted validators
      *
      * @param array $taxonomySchema
-     *
+     * @param array $itemTypeRefs
+     * @param array $activeItemTypes
+     * 
      * @return bool
      */
     private function verifyTaxonomySchema(
@@ -239,27 +241,203 @@ class ValidatableTaxonomyService {
 
                     if (
                         !is_array($validatorData) ||
-                        !isset($validatorData["fields"]) ||
+                        !array_key_exists("fields", $validatorData) ||
                         !is_array($validatorData["fields"]) ||
-                        !$this->verifyTaxonomySchema($validatorData["fields"])
+                        !$this->isListArray($validatorData["fields"])
                     ) {
+                        return false;
+                    }
+
+                    // Only ref and fields are supported itemType properties
+                    foreach (array_keys($validatorData) as $itemTypeKey) {
+                        if (!in_array($itemTypeKey, ["ref", "fields"], true)) {
+                            return false;
+                        }
+                    }
+
+                    $referenceName = null;
+
+                    // Register a reference if one has been provided
+                    if (array_key_exists("ref", $validatorData)) {
+
+                        // reject invalid or duplicate references
+                        if (
+                            !is_string($validatorData["ref"]) ||
+                            trim($validatorData["ref"]) === "" ||
+                            array_key_exists($validatorData["ref"], $itemTypeRefs)
+                        ) {
+                            return false;
+                        }
+
+                        $referenceName = $validatorData["ref"];
+
+                        // register before validating nested fields
+                        $itemTypeRefs[$referenceName] = $validatorData;
+                        $activeItemTypes[$referenceName] = true;
+                    }
+
+                    // Recursively validate nested fields
+                    $validNestedSchema = $this->verifyTaxonomySchema(
+                        $validatorData["fields"],
+                        $itemTypeRefs,
+                        $activeItemTypes
+                    );
+
+                    // the reference is no longer actively being defined
+                    if ($referenceName !== null) {
+                        unset($activeItemTypes[$referenceName]);
+                    }
+
+                    if(!$validNestedSchema) {
                         return false;
                     }
 
                     continue;
                 }
 
-                if ($validatorKey === "nameValidation") {
-                    $validatorKey = "name";
+                // nameValidation is an alias for the name validator
+                $registeredValidatorKey = $validatorKey === "nameValidation"
+                    ? "name"
+                    : $validatorKey;
+
+                // Ensure the validator exists
+                if (!$this->validator->getValidator($validatorKey)) {
+                    return false;
                 }
 
-                if (!$this->validator->getValidator($validatorKey)) {
+                // Ensure its data is valid
+                if (
+                    !$this->isValidValidatorData(
+                        $registeredValidatorKey,
+                        $validatorData
+                    )
+                ) {
                     return false;
                 }
             }
         }
 
         return true;
+    }
+
+    /**
+     * Function to check the data supplied to the keys of the schema are what is expected.
+     *
+     * @param string $validatorKey
+     * @param array $validatorData
+     *
+     * @return bool
+     */
+    private function isValidValidatorData(string $validatorKey, mixed $validatorData): bool {
+
+        // The core validator treats boolean false as disabled and boolean true
+        // as enabled with no arguments.
+        if (is_bool($validatorData)) {
+            return true;
+        }
+
+        switch ($validatorKey) {
+
+            // These validators do not require configuration arguments.
+            case "required":
+            case "numeric":
+            case "alphanumeric":
+            case "name":
+            case "email":
+                return false;
+
+            case "requiredEither":
+                if (is_string($validatorData)) {
+                    return trim($validatorData) !== "";
+                }
+
+                if (
+                    !is_array($validatorData) ||
+                    !$this->isListArray($validatorData) ||
+                    empty($validatorData)
+                ) {
+                    return false;
+                }
+
+                foreach ($validatorData as $fieldName) {
+                    if (
+                        !is_string($fieldName) ||
+                        trim($fieldName) === ""
+                    ) {
+                        return false;
+                    }
+                }
+
+                return true;
+
+            case "regexp":
+
+                return is_string($validatorData) &&
+                    trim($validatorData) !== "" &&
+                    @preg_match($validatorData, "") !== false;
+
+            case "equals":
+            case "date":
+
+                return is_string($validatorData) &&
+                    trim($validatorData) !== "";
+
+            case "minLength":
+            case "maxLength":
+            case "min":
+            case "max":
+
+                return is_int($validatorData) ||
+                    is_float($validatorData) ||
+                    (
+                        is_string($validatorData) &&
+                        is_numeric($validatorData)
+                    );
+
+            case "range":
+
+                return is_array($validatorData) &&
+                    $this->isListArray($validatorData) &&
+                    count($validatorData) === 2 &&
+                    (
+                        is_int($validatorData[0]) ||
+                        is_float($validatorData[0]) ||
+                        is_numeric($validatorData[0])
+                    ) &&
+                    (
+                        is_int($validatorData[1]) ||
+                        is_float($validatorData[1]) ||
+                        is_numeric($validatorData[1])
+                    ) &&
+                    $validatorData[0] <= $validatorData[1];
+
+            case "values":
+
+                if (
+                    !is_array($validatorData) ||
+                    !$this->isListArray($validatorData) ||
+                    empty($validatorData)
+                ) {
+                    return false;
+                }
+
+                foreach ($validatorData as $allowedValue) {
+
+                    if (
+                        !is_scalar($allowedValue) &&
+                        $allowedValue !== null
+                    ) {
+                        return false;
+                    }
+                }
+
+                return true;
+
+            default:
+
+                return false;
+
+        }
     }
 
     /**

@@ -168,7 +168,11 @@ class DatasourceUpdateField extends Field {
                     $this->validators[] = new DateFieldValidator(true);
                     break;
                 case Field::TYPE_JSON:
-                    $this->validators[] = new JSONFieldValidator(true);
+                    $fieldConfig = $this->returnFieldTypeConfig();
+                    $this->validators[] = new JSONFieldValidator(
+                        $fieldConfig?->getTaxonomyKeys(),
+                        $fieldConfig?->getTaxonomyKeysProperty()
+                    );
                     break;
                 case Field::TYPE_PICK_FROM_SOURCE:
                     $fieldConfig = $this->returnFieldTypeConfig();
