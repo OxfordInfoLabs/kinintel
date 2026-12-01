@@ -153,7 +153,7 @@ class ValidatableTaxonomyService {
      * @param array $taxonomySchema
      * @param array $itemTypeRefs
      * @param array $activeItemTypes
-     * 
+     *
      * @return bool
      */
     private function verifyTaxonomySchema(
@@ -415,7 +415,6 @@ class ValidatableTaxonomyService {
 
                 if (
                     !is_array($validatorData) ||
-                    !$this->isListArray($validatorData) ||
                     empty($validatorData)
                 ) {
                     return false;
