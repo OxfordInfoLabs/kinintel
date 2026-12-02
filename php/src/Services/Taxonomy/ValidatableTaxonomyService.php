@@ -2,10 +2,12 @@
 
 namespace Kinintel\Services\Taxonomy;
 
-use Exception;
 use Kinikit\Core\Validation\Validator;
 use Kinikit\Persistence\ORM\Exception\ObjectNotFoundException;
 use Kinintel\Objects\Taxonomy\ValidatableTaxonomy;
+use Kinintel\Services\Taxonomy\Exceptions\InvalidTaxonomySchemaException;
+use Kinintel\Services\Taxonomy\Exceptions\EmptyTaxonomySchemaException;
+use Kinintel\Services\Taxonomy\Exceptions\TaxonomyAlreadyExistsException;
 
 class ValidatableTaxonomyService {
 
@@ -97,7 +99,7 @@ class ValidatableTaxonomyService {
      * @param array $taxonomySchema
      *
      * @return string
-     * @throws Exception
+     * @throws TaxonomyAlreadyExistsException|EmptyTaxonomySchemaException|InvalidTaxonomySchemaException
      */
     public function createValidatableTaxonomy(string $taxonomyKey, int $taxonomyGroupId, array $taxonomySchema): string {
 
@@ -105,20 +107,16 @@ class ValidatableTaxonomyService {
         $taxonomyKeyCheck = $this->verifyTaxonomyKeyIsUnique($taxonomyKey);
 
         if ($taxonomyKeyCheck) {
-            throw new Exception("Taxonomy with key $taxonomyKey already exists");
+            throw new TaxonomyAlreadyExistsException($taxonomyKey);
         }
 
         // verify the taxonomy schema isn't empty
         if (empty($taxonomySchema)) {
-            throw new Exception("Taxonomy schema cannot be empty");
+            throw new EmptyTaxonomySchemaException();
         }
 
         // validate the taxonomy schema
-        $taxonomySchemaCheck = $this->verifyTaxonomySchema($taxonomySchema);
-
-        if (!$taxonomySchemaCheck) {
-            throw new Exception("Taxonomy schema provided is invalid");
-        }
+        $this->verifyTaxonomySchema($taxonomySchema);
 
         $validateableSchema = new ValidatableTaxonomy(
             taxonomyKey: $taxonomyKey,
@@ -152,65 +150,102 @@ class ValidatableTaxonomyService {
      *
      * @param array $taxonomySchema
      * @param array $itemTypeRefs
-     * @param array $activeItemTypes
+     * @param string $parentPath
      *
-     * @return bool
+     * @return void
+     * @throws InvalidTaxonomySchemaException
      */
     private function verifyTaxonomySchema(
         array $taxonomySchema,
         array &$itemTypeRefs = [],
-        array &$activeItemTypes = []
-    ): bool {
+        string $parentPath = ""
+    ): void {
 
         // A schema must be a sequential list of field definitions
         if (!$this->isListArray($taxonomySchema)) {
-            return false;
+            $path = $parentPath !== "" ? $parentPath : "<root>";
+
+            throw new InvalidTaxonomySchemaException(
+                $path,
+                "Expected a list of field items.",
+            );
         }
 
         $fieldNames = [];
 
-        foreach ($taxonomySchema as $schemaItem) {
+        foreach ($taxonomySchema as $index => $schemaItem) {
 
-            // Every field must have a valid name
-            if(
-                !is_array($schemaItem) ||
-                !array_key_exists("name", $schemaItem) ||
-                !is_string($schemaItem["name"]) ||
-                trim($schemaItem["name"]) === ""
-            ) {
-                return false;
+            // set the exception path to the current index until we define the field name
+            $itemPath = $parentPath !== ""
+                ? $parentPath . ".[" . $index . "]"
+                : "[" . $index . "]";
+
+            // Each schema item must be an array
+            if (!is_array($schemaItem)) {
+                throw new InvalidTaxonomySchemaException(
+                    $itemPath,
+                    "Expected a field definition array.",
+                );
+            }
+
+            // Each schema item must have a name
+            if (!array_key_exists("name", $schemaItem)) {
+                throw new InvalidTaxonomySchemaException(
+                    $itemPath,
+                    "Missing field name.",
+                );
+            }
+
+            if (!is_string($schemaItem["name"]) || trim($schemaItem["name"]) === "") {
+                throw new InvalidTaxonomySchemaException(
+                    $itemPath,
+                    "Field name must be a non-empty string.",
+                );
             }
 
             $fieldName = trim($schemaItem["name"]);
 
+            $fieldPath = $parentPath !== ""
+                ? $parentPath . "." . $fieldName
+                : $fieldName;
+
             // prevent duplicate field names at the same level
-            if(isset($fieldNames[$fieldName])) {
-                return false;
+            if (array_key_exists($fieldName, $fieldNames)) {
+                throw new InvalidTaxonomySchemaException(
+                    $fieldPath,
+                    "Duplicate field name.",
+                );
             }
 
             $fieldNames[$fieldName] = true;
 
-            // special case for Multiple validator key
+            // The "multiple" validator key must be a boolean
             if (
                 array_key_exists("multiple", $schemaItem) &&
                 !is_bool($schemaItem["multiple"])
             ) {
-                return false;
+                throw new InvalidTaxonomySchemaException(
+                    $fieldPath,
+                    "'multiple' must be boolean.",
+                );
             }
 
             foreach ($schemaItem as $validatorKey => $validatorData) {
 
                 // all validator keys must be strings
                 if (!is_string($validatorKey)) {
-                    return false;
+                    throw new InvalidTaxonomySchemaException(
+                        $fieldPath,
+                        "Validator keys must be strings.",
+                    );
                 }
 
-                // Special case validation keys we ignore
+                // These keys describe the field itself and are not validators
                 if (in_array($validatorKey, ["name", "multiple"], true)) {
                     continue;
                 }
 
-                // Case itemType contains nested fields that need to be validated recursively
+                // Item Types contains nested fields that need to be validated recursively
                 if ($validatorKey === "itemType") {
 
                     // handle cases where we are referencing another item (#<itemType>)
@@ -220,42 +255,59 @@ class ValidatableTaxonomyService {
                             strlen($validatorData) < 2 ||
                             $validatorData[0] !== "#"
                         ) {
-                            return false;
+                            throw new InvalidTaxonomySchemaException(
+                                $fieldPath,
+                                "Reference must use '#name' format.",
+                                "itemType"
+                            );
                         }
 
                         $referenceName = substr($validatorData, 1);
 
-                        // Reference must exist and not be circular
-                        if (
-                            trim($referenceName) === "" ||
-                            !array_key_exists($referenceName, $itemTypeRefs) ||
-                            isset($activeItemTypes[$referenceName])
-                        ) {
-                            return false;
+                        // Reference must exist
+                        if (trim($referenceName) === "") {
+                            throw new InvalidTaxonomySchemaException(
+                                $fieldPath,
+                                "Reference name is empty.",
+                                "itemType"
+                            );
+                        }
+
+                        if (!array_key_exists($referenceName, $itemTypeRefs)) {
+                            throw new InvalidTaxonomySchemaException(
+                                $fieldPath,
+                                "Undefined itemType reference '#" . $referenceName . "'.",
+                                "itemType"
+                            );
                         }
 
                         continue;
                     }
 
                     // Otherwise, itemType must be an array containing fields
-
                     if (
                         !is_array($validatorData) ||
                         !array_key_exists("fields", $validatorData) ||
                         !is_array($validatorData["fields"]) ||
                         !$this->isListArray($validatorData["fields"])
                     ) {
-                        return false;
+                        throw new InvalidTaxonomySchemaException(
+                            $fieldPath,
+                            "Expected itemType 'fields' to be a list.",
+                            "itemType"
+                        );
                     }
 
                     // Only ref and fields are supported itemType properties
                     foreach (array_keys($validatorData) as $itemTypeKey) {
                         if (!in_array($itemTypeKey, ["ref", "fields"], true)) {
-                            return false;
+                            throw new InvalidTaxonomySchemaException(
+                                $fieldPath,
+                                "Unsupported itemType property '" . $itemTypeKey . "'.",
+                                "itemType"
+                            );
                         }
                     }
-
-                    $referenceName = null;
 
                     // Register a reference if one has been provided
                     if (array_key_exists("ref", $validatorData)) {
@@ -263,34 +315,35 @@ class ValidatableTaxonomyService {
                         // reject invalid or duplicate references
                         if (
                             !is_string($validatorData["ref"]) ||
-                            trim($validatorData["ref"]) === "" ||
-                            array_key_exists($validatorData["ref"], $itemTypeRefs)
+                            trim($validatorData["ref"]) === ""
                         ) {
-                            return false;
+                            throw new InvalidTaxonomySchemaException(
+                                $fieldPath,
+                                "Reference name must be a non-empty string.",
+                                "itemType"
+                            );
                         }
 
-                        $referenceName = $validatorData["ref"];
+                        $referenceName = trim($validatorData["ref"]);
+
+                        if (array_key_exists($referenceName, $itemTypeRefs)) {
+                            throw new InvalidTaxonomySchemaException(
+                                $fieldPath,
+                                "Duplicate itemType reference '" . $referenceName . "'.",
+                                "itemType"
+                            );
+                        }
 
                         // register before validating nested fields
                         $itemTypeRefs[$referenceName] = $validatorData;
-                        $activeItemTypes[$referenceName] = true;
                     }
 
                     // Recursively validate nested fields
-                    $validNestedSchema = $this->verifyTaxonomySchema(
+                    $this->verifyTaxonomySchema(
                         $validatorData["fields"],
                         $itemTypeRefs,
-                        $activeItemTypes
+                        $fieldPath
                     );
-
-                    // the reference is no longer actively being defined
-                    if ($referenceName !== null) {
-                        unset($activeItemTypes[$referenceName]);
-                    }
-
-                    if(!$validNestedSchema) {
-                        return false;
-                    }
 
                     continue;
                 }
@@ -301,23 +354,24 @@ class ValidatableTaxonomyService {
                     : $validatorKey;
 
                 // Ensure the validator exists
-                if (!$this->validator->getValidator($validatorKey)) {
-                    return false;
+                if (!$this->validator->getValidator($registeredValidatorKey)) {
+                    throw new InvalidTaxonomySchemaException(
+                        $fieldPath,
+                        "Unknown field validator key.",
+                        $validatorKey
+                    );
                 }
 
                 // Ensure its data is valid
-                if (
-                    !$this->isValidValidatorData(
-                        $registeredValidatorKey,
-                        $validatorData
-                    )
-                ) {
-                    return false;
+                if (!$this->isValidValidatorData($registeredValidatorKey, $validatorData)) {
+                    throw new InvalidTaxonomySchemaException(
+                        $fieldPath,
+                        "Invalid validator configuration.",
+                        $validatorKey
+                    );
                 }
             }
         }
-
-        return true;
     }
 
     /**
@@ -330,8 +384,8 @@ class ValidatableTaxonomyService {
      */
     private function isValidValidatorData(string $validatorKey, mixed $validatorData): bool {
 
-        // The core validator treats boolean false as disabled and boolean true
-        // as enabled with no arguments.
+        // Validator treats boolean false as disabled
+        // And boolean true as enabled with no arguments.
         if (is_bool($validatorData)) {
             return true;
         }
@@ -344,7 +398,8 @@ class ValidatableTaxonomyService {
             case "alphanumeric":
             case "name":
             case "email":
-                return false;
+                return is_string($validatorData) &&
+                    in_array(strtolower(trim($validatorData)), ["true", "false"], true);
 
             case "requiredEither":
                 if (is_string($validatorData)) {
@@ -374,7 +429,10 @@ class ValidatableTaxonomyService {
 
                 return is_string($validatorData) &&
                     trim($validatorData) !== "" &&
-                    @preg_match($validatorData, "") !== false;
+                    @preg_match(
+                        "~" . str_replace("~", "\\~", $validatorData) . "~",
+                        ""
+                    ) !== false;
 
             case "equals":
             case "date":
@@ -422,9 +480,18 @@ class ValidatableTaxonomyService {
 
                 foreach ($validatorData as $allowedValue) {
 
+                    // Allow simple scalar values
+                    if (is_scalar($allowedValue) || $allowedValue === null) {
+                        continue;
+                    }
+
+                    // Allow structured values containing label and value
                     if (
-                        !is_scalar($allowedValue) &&
-                        $allowedValue !== null
+                        !is_array($allowedValue) ||
+                        !array_key_exists("label", $allowedValue) ||
+                        !array_key_exists("value", $allowedValue) ||
+                        !is_scalar($allowedValue["label"]) ||
+                        !is_scalar($allowedValue["value"])
                     ) {
                         return false;
                     }
