@@ -4,6 +4,10 @@
 namespace Kinintel\Controllers\Account;
 
 
+use Kinikit\Persistence\ORM\Exception\ObjectNotFoundException;
+use Kinintel\Services\Taxonomy\Exceptions\EmptyTaxonomySchemaException;
+use Kinintel\Services\Taxonomy\Exceptions\InvalidTaxonomySchemaException;
+use Kinintel\Services\Taxonomy\Exceptions\TaxonomyAlreadyExistsException;
 use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
 
 /**
@@ -31,6 +35,7 @@ class ValidatableTaxonomy {
      * @param int $taxonomyGroupId
      *
      * @return ValidatableTaxonomy[]
+     * @throws ObjectNotFoundException
      */
     public function getValidatableTaxonomyByGroupId(int $taxonomyGroupId): array {
         return $this->validatableTaxonomyService->getValidatableTaxonomiesForGroupId(
@@ -44,20 +49,21 @@ class ValidatableTaxonomy {
      * @http POST /validatableTaxonomy
      *
      * @param string $taxonomyKey
-     * @param int $taxonomyGroupId
      * @param array $validatableTaxonomy
+     * @param ?int $taxonomyGroupId
      *
      * @return string
+     * @throws TaxonomyAlreadyExistsException|EmptyTaxonomySchemaException|InvalidTaxonomySchemaException
      */
     public function createNewValidatableTaxonomy(
         string  $taxonomyKey,
-        int     $taxonomyGroupId,
-        array   $validatableTaxonomy
+        array   $validatableTaxonomy,
+        ?int     $taxonomyGroupId = null
     ): string {
         return $this->validatableTaxonomyService->createValidatableTaxonomy(
             taxonomyKey: $taxonomyKey,
+            taxonomySchema: $validatableTaxonomy,
             taxonomyGroupId: $taxonomyGroupId,
-            taxonomySchema: $validatableTaxonomy
         );
     }
 
@@ -69,6 +75,7 @@ class ValidatableTaxonomy {
      * @param string $taxonomyKey
      *
      * @return void
+     * @throws ObjectNotFoundException
      */
     public function deleteValidatableTaxonomy(string $taxonomyKey): void {
         $this->validatableTaxonomyService->removeValidatableTaxonomy(

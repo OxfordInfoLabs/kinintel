@@ -17,9 +17,9 @@ class ValidatableTaxonomy extends ActiveRecord {
     private string $taxonomyKey;
 
     /**
-     * @var int
+     * @var ?int
      */
-    private int $taxonomyGroupId;
+    private ?int $taxonomyGroupId;
 
     /**
      * @var array
@@ -31,18 +31,18 @@ class ValidatableTaxonomy extends ActiveRecord {
     /**
      * ValidatableSchema constructor.
      *
-     * @param string $taxonomyKey
-     * @param int $taxonomyGroupId
-     * @param array $taxonomySchema
+     * @param string    $taxonomyKey
+     * @param array     $taxonomySchema
+     * @param ?int      $taxonomyGroupId
      */
     public function __construct(
         string $taxonomyKey = "",
-        int $taxonomyGroupId = 0,
-        array $taxonomySchema = []
+        array $taxonomySchema = [],
+        ?int $taxonomyGroupId = null,
     ) {
         $this->taxonomyKey = $taxonomyKey;
-        $this->taxonomyGroupId = $taxonomyGroupId ;
         $this->taxonomySchema = $taxonomySchema;
+        $this->taxonomyGroupId = $taxonomyGroupId ;
     }
 
     public function getTaxonomyKey(): string {
@@ -53,11 +53,11 @@ class ValidatableTaxonomy extends ActiveRecord {
         $this->taxonomyKey = $taxonomyKey;
     }
 
-    public function getTaxonomyGroupId(): int {
+    public function getTaxonomyGroupId(): ?int {
         return $this->taxonomyGroupId;
     }
 
-    public function setTaxonomyGroupId(int $taxonomyGroupId): void {
+    public function setTaxonomyGroupId(?int $taxonomyGroupId): void {
         $this->taxonomyGroupId = $taxonomyGroupId;
     }
 

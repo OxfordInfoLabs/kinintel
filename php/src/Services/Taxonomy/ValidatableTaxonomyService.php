@@ -5,9 +5,11 @@ namespace Kinintel\Services\Taxonomy;
 use Kinikit\Core\Validation\Validator;
 use Kinikit\Persistence\ORM\Exception\ObjectNotFoundException;
 use Kinintel\Objects\Taxonomy\ValidatableTaxonomy;
+use Kinintel\Services\Taxonomy\Exceptions\InvalidDataFormatForTaxonomyValidationException;
 use Kinintel\Services\Taxonomy\Exceptions\InvalidTaxonomySchemaException;
 use Kinintel\Services\Taxonomy\Exceptions\EmptyTaxonomySchemaException;
 use Kinintel\Services\Taxonomy\Exceptions\TaxonomyAlreadyExistsException;
+use Kinintel\Services\Taxonomy\Exceptions\TaxonomySchemaCollisionException;
 
 class ValidatableTaxonomyService {
 
@@ -53,14 +55,40 @@ class ValidatableTaxonomyService {
      * @param array $taxonomyKeys
      *
      * @return array
-     * @throws ObjectNotFoundException
+     * @throws ObjectNotFoundException|TaxonomySchemaCollisionException
      */
     public function getCombinedValidatableTaxonomySchema(array $taxonomyKeys): array {
         $taxonomySchemas = $this->getMultipleValidatableTaxonomies($taxonomyKeys);
+        $combinedSchema = [];
 
-        return array_reduce($taxonomySchemas, function ($carry, $item) {
-            return array_merge($carry, $item->getTaxonomySchema());
-        }, []);
+        foreach ($taxonomySchemas as $taxonomy) {
+            foreach ($taxonomy->getTaxonomySchema() as $fieldDefinition) {
+
+                $nameField = $fieldDefinition['name'];
+
+                // Add a new field definition the first time its seen
+                if (!array_key_exists($nameField, $combinedSchema)) {
+                    $combinedSchema[$nameField] = $fieldDefinition;
+                    continue;
+                }
+
+                // Merge additional validators for an existing field,
+                // Throw exception for attempting to overwrite an existing validator
+                foreach ($fieldDefinition as $key => $value) {
+
+                    if (
+                        array_key_exists($key, $combinedSchema[$nameField]) &&
+                        $combinedSchema[$nameField][$key] !== $value
+                    ) {
+                        throw new TaxonomySchemaCollisionException($nameField, $key);
+                    }
+
+                    $combinedSchema[$nameField][$key] = $value;
+                }
+            }
+        }
+
+        return array_values($combinedSchema);
     }
 
     /**
@@ -94,14 +122,14 @@ class ValidatableTaxonomyService {
      * Provide the taxonomy schema as an array following the
      * format expected of the Kinikit-Core validator.
      *
-     * @param string $taxonomyKey
-     * @param int $taxonomyGroupId
-     * @param array $taxonomySchema
+     * @param string    $taxonomyKey
+     * @param array     $taxonomySchema
+     * @param ?int      $taxonomyGroupId
      *
      * @return string
      * @throws TaxonomyAlreadyExistsException|EmptyTaxonomySchemaException|InvalidTaxonomySchemaException
      */
-    public function createValidatableTaxonomy(string $taxonomyKey, int $taxonomyGroupId, array $taxonomySchema): string {
+    public function createValidatableTaxonomy(string $taxonomyKey, array $taxonomySchema, ?int $taxonomyGroupId = null): string {
 
         // verify taxonomy key is not already in use
         $taxonomyKeyCheck = $this->verifyTaxonomyKeyIsUnique($taxonomyKey);
@@ -120,8 +148,8 @@ class ValidatableTaxonomyService {
 
         $validateableSchema = new ValidatableTaxonomy(
             taxonomyKey: $taxonomyKey,
+            taxonomySchema: $taxonomySchema,
             taxonomyGroupId: $taxonomyGroupId,
-            taxonomySchema: $taxonomySchema
         );
 
         $validateableSchema->save();
@@ -137,6 +165,7 @@ class ValidatableTaxonomyService {
      * @return bool
      */
     private function verifyTaxonomyKeyIsUnique(string $taxonomyKey): bool {
+
         try {
             $this->getValidatableTaxonomy($taxonomyKey);
             return true;
@@ -148,9 +177,9 @@ class ValidatableTaxonomyService {
     /**
      * Function to verify that a taxonomy schema contains correctly formatted validators
      *
-     * @param array $taxonomySchema
-     * @param array $itemTypeRefs
-     * @param string $parentPath
+     * @param array     $taxonomySchema
+     * @param array     $itemTypeRefs
+     * @param string    $parentPath
      *
      * @return void
      * @throws InvalidTaxonomySchemaException
@@ -377,8 +406,8 @@ class ValidatableTaxonomyService {
     /**
      * Function to check the data supplied to the keys of the schema are what is expected.
      *
-     * @param string $validatorKey
-     * @param array $validatorData
+     * @param string    $validatorKey
+     * @param array     $validatorData
      *
      * @return bool
      */
@@ -519,11 +548,35 @@ class ValidatableTaxonomyService {
     }
 
     /**
+     * Function to validate an array against a combined validatable taxonomy.
+     * Use the taxonomy keys to request a combined validatable taxonomy schema to validate the array against.
+     * Returns an array of validation errors, or empty array if no errors are found.
+     *
+     * @param array $dataArray
+     * @param array $taxonomyKeys
+     *
+     * @return array
+     * @throws ObjectNotFoundException|InvalidDataFormatForTaxonomyValidationException|TaxonomySchemaCollisionException
+     */
+    public function validateArrayAgainstValidatableTaxonomies(array $dataArray, array $taxonomyKeys): array {
+
+        // use the schema combined of all the taxonomy referenced
+        $combinedSchema = $this->getCombinedValidatableTaxonomySchema($taxonomyKeys);
+
+        // we only expect a key value array with fields and data to validate
+        if ($this->isListArray($dataArray)) {
+            throw new InvalidDataFormatForTaxonomyValidationException();
+        }
+
+        return $this->validator->validateArray($dataArray, $combinedSchema);
+    }
+
+    /**
      * Function to remove a validatable taxonomy by key
      *
      * @param string $taxonomyKey
-     * @return void
      *
+     * @return void
      * @throws ObjectNotFoundException
      */
     public function removeValidatableTaxonomy(string $taxonomyKey): void {
