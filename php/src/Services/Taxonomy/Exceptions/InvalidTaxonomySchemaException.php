@@ -13,15 +13,19 @@ class InvalidTaxonomySchemaException extends Exception {
     private string $reason;
 
     public function __construct(
-        string $field,
         string $reason,
+        string $field = "",
         ?string $validator = null
     ) {
-        $this->field = $field;
         $this->validator = $validator;
+        $this->field = $field;
         $this->reason = $reason;
 
-        $message = "Invalid taxonomy schema at field '$field'";
+        $message = "Invalid taxonomy schema";
+
+        if ($field !== "") {
+            $message .= " at field '$field'";
+        }
 
         if ($validator !== null) {
             $message .= " [$validator]";
