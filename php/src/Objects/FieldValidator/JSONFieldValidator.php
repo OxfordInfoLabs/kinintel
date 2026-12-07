@@ -61,11 +61,11 @@ class JSONFieldValidator implements FieldValidator {
         }
 
         try {
-
             $validationErrors = $this->taxonomyService->validateArrayAgainstValidatableTaxonomies(
                 dataArray: $decodedValue,
                 taxonomyKeys: $this->taxonomyKeys
             );
+
         } catch (Throwable $e) {
             return "Unable to validate JSON data for " . $field->getName() . ": " . $e->getMessage();
         }

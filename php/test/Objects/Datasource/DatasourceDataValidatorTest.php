@@ -7,7 +7,9 @@ use Kinintel\Objects\Datasource\DatasourceDataValidator;
 use Kinintel\Objects\Datasource\UpdatableDatasource;
 use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
 use Kinintel\ValueObjects\Dataset\Field;
+use Kinintel\ValueObjects\Dataset\TypeConfig\JSONFieldTypeConfig;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
+use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateFieldValidatorConfig;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateResultItemValidationErrors;
 use PHPUnit\Framework\TestCase;
 
@@ -236,52 +238,28 @@ class DatasourceDataValidatorTest extends TestCase {
         );
     }
 
-    public function testSignalDataReturnedWithNoValidationErrorsForValidatorConfiguredWithExtraDataField() {
+    public function testNoValidationErrorsForValidatorConfiguredWithJSONField() {
 
         $validator = new DatasourceDataValidator(
             [
-                new DatasourceUpdateField("signal", "Signal", null, Field::TYPE_STRING, true),
-                new DatasourceUpdateField("report_date", "Report Date", null, Field::TYPE_DATE_TIME, true),
-                new DatasourceUpdateField("abuse_type", "Abuse Type", null, Field::TYPE_STRING, true),
-                new DatasourceUpdateField("signal_type", "Signal Type", null, Field::TYPE_STRING),
-                new DatasourceUpdateField("predictive", "Predictive", null, Field::TYPE_BOOLEAN),
-                new DatasourceUpdateField("confidence_score", "Confidence Score", null, Field::TYPE_INTEGER),
                 new DatasourceUpdateField("extra_data", "Extra Data", null, Field::TYPE_JSON)
             ]
         );
 
         $data = [
             [
-                "signal" => "https://www.alice.org",
-                "report_date" => date("Y-m-d H:i:s"),
-                "abuse_type" => "malware",
-                "signal_type" => "url",
-                "predictive" => true,
-                "confidence_score" => 50,
                 "extra_data" => json_encode([
                     "name" => "Alice",
                     "age" => 25,
                 ]),
             ],
             [
-                "signal" => "bob.com",
-                "report_date" => date("Y-m-d H:i:s"),
-                "abuse_type" => "phishing",
-                "signal_type" => "domain name",
-                "predictive" => false,
-                "confidence_score" => 100,
                 "extra_data" => json_encode([
                     "name" => "Bob",
                     "age" => 32,
                 ]),
             ],
             [
-                "signal" => "clark.gov.uk",
-                "report_date" => date("Y-m-d H:i:s"),
-                "abuse_type" => "phishing",
-                "signal_type" => "hostname",
-                "predictive" => false,
-                "confidence_score" => 0,
                 "extra_data" => json_encode([
                     "name" => "Clark",
                     "age" => 77,
@@ -296,28 +274,16 @@ class DatasourceDataValidatorTest extends TestCase {
         $this->assertEquals([], $validationErrors);
     }
 
-    public function testValidationErrorsReturnedForSignalDataWithMalformedExtraData() {
+    public function testValidationErrorsReturnedForDataWithMalformedJSONField() {
 
         $validator = new DatasourceDataValidator(
             [
-                new DatasourceUpdateField("signal", "Signal", null, Field::TYPE_STRING, true),
-                new DatasourceUpdateField("report_date", "Report Date", null, Field::TYPE_DATE_TIME, true),
-                new DatasourceUpdateField("abuse_type", "Abuse Type", null, Field::TYPE_STRING, true),
-                new DatasourceUpdateField("signal_type", "Signal Type", null, Field::TYPE_STRING),
-                new DatasourceUpdateField("predictive", "Predictive", null, Field::TYPE_BOOLEAN),
-                new DatasourceUpdateField("confidence_score", "Confidence Score", null, Field::TYPE_INTEGER),
                 new DatasourceUpdateField("extra_data", "Extra Data", null, Field::TYPE_JSON)
             ]
         );
 
         $data = [
             [
-                "signal" => "https://www.alice.org",
-                "report_date" => date("Y-m-d H:i:s"),
-                "abuse_type" => "malware",
-                "signal_type" => "url",
-                "predictive" => true,
-                "confidence_score" => 50,
                 "extra_data" => "{invalid json",
             ]
         ];
@@ -332,6 +298,122 @@ class DatasourceDataValidatorTest extends TestCase {
                     0,
                     ["extra_data" => "Invalid json value supplied for extra_data.  Please ensure that the data is well formed with keys and string values quoted with double quotes."]
                 ),
+            ],
+            $validationErrors
+        );
+    }
+
+    public function testJSONFieldValidatedAgainstConfiguredTaxonomies() {
+
+        $taxonomyKeys = ["people"];
+
+        $jsonData = [
+            "name" => "Alice",
+            "age" => 25
+        ];
+
+        $taxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $taxonomyService->expects($this->once())
+            ->method("validateArrayAgainstValidatableTaxonomies")
+            ->with(
+                $jsonData,
+                $taxonomyKeys
+            )
+            ->willReturn([]);
+
+        $validator = new DatasourceDataValidator(
+            [
+                new DatasourceUpdateField(
+                    "extra_data",
+                    "Extra Data",
+                    null,
+                    Field::TYPE_JSON,
+                    false,
+                    false,
+                    false,
+                    false,
+                    new JSONFieldTypeConfig($taxonomyKeys)
+                )
+            ],
+            $taxonomyService
+        );
+
+        $data = [
+            [
+                "extra_data" => json_encode($jsonData)
+            ]
+        ];
+
+        $expectedData = $data;
+
+        $validationErrors = $validator->validateUpdateData(
+            $data,
+            UpdatableDatasource::UPDATE_MODE_ADD
+        );
+
+        $this->assertEquals($expectedData, $data);
+        $this->assertEquals([], $validationErrors);
+    }
+
+    public function testJSONFieldReturnsErrorsFromTaxonomyValidation() {
+
+        $taxonomyKeys = ["people"];
+
+        $jsonData = [
+            "name" => "Alice",
+            "age" => "twenty five"
+        ];
+
+        $taxonomyErrors = [
+            "age" => [
+                "numeric" => "Value must be numeric"
+            ]
+        ];
+
+        $taxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $taxonomyService->expects($this->once())
+            ->method("validateArrayAgainstValidatableTaxonomies")
+            ->with($jsonData, $taxonomyKeys)
+            ->willReturn($taxonomyErrors);
+
+        $validator = new DatasourceDataValidator(
+            [
+                new DatasourceUpdateField(
+                    "extra_data",
+                    "Extra Data",
+                    null,
+                    Field::TYPE_JSON,
+                    false,
+                    false,
+                    false,
+                    false,
+                    new JSONFieldTypeConfig($taxonomyKeys)
+                )
+            ],
+            $taxonomyService
+        );
+
+        $data = [
+            [
+                "extra_data" => json_encode($jsonData)
+            ]
+        ];
+
+        $validationErrors = $validator->validateUpdateData(
+            $data,
+            UpdatableDatasource::UPDATE_MODE_ADD
+        );
+
+        $this->assertEquals(
+            [
+                new DatasourceUpdateResultItemValidationErrors(
+                    0,
+                    [
+                        "extra_data" => "Invalid JSON data supplied for extra_data: " . json_encode($taxonomyErrors)
+                    ]
+                )
             ],
             $validationErrors
         );

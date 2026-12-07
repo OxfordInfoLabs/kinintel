@@ -28,6 +28,7 @@ class DatasourceDataValidator {
      * Construct with an array of validation fields
      *
      * @param array|null $fields
+     * @param ValidatableTaxonomyService|null $validatableTaxonomyService
      */
     public function __construct(
         ?array $fields = [],

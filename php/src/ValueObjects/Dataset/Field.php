@@ -104,8 +104,17 @@ class Field {
      * @param boolean $flattenArray
      * @param boolean $valueExpressionOnNullOnly
      */
-    public function __construct($name, $title = null, $valueExpression = null, $type = self::TYPE_STRING, $keyField = false, $required = false, $flattenArray = false,
-                                $valueExpressionOnNullOnly = false, $typeConfig = []) {
+    public function __construct(
+        $name,
+        $title = null,
+        $valueExpression = null,
+        $type = self::TYPE_STRING,
+        $keyField = false,
+        $required = false,
+        $flattenArray = false,
+        $valueExpressionOnNullOnly = false,
+        $typeConfig = []
+    ) {
 
         $name = preg_split("/[^\w-]/", $name)[0];
         $this->name = preg_replace("/[^a-zA-Z0-9\-_]/", "", $name);
