@@ -16,7 +16,8 @@
     "smalot/pdfparser": "dev-master",
     "google/cloud-storage": "v1.50.0",
     "google/cloud-tasks": "^2.2.0",
-    "google/apiclient": "^2.15.0"
+    "google/apiclient": "^2.15.0",
+    "google/cloud-bigquery": "^1.39.2"
   },
   "require-dev": {
     "phpunit/phpunit": "^9"
