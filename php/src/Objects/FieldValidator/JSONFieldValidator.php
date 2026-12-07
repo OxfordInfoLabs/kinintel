@@ -2,40 +2,78 @@
 
 namespace Kinintel\Objects\FieldValidator;
 
+use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
+use throwable;
+
 class JSONFieldValidator implements FieldValidator {
 
-    private ?array $taxonomyKeys;
-    private ?array $taxonomyKeysProperty;
 
     public function __construct(
-        ?array $taxonomyKeys = null,
-        ?array $taxonomyKeysProperty = null
-    ) {
-        $this->taxonomyKeys = $taxonomyKeys;
-        $this->taxonomyKeysProperty = $taxonomyKeysProperty;
-    }
+        private ?array                      $taxonomyKeys = null,
+        private ?ValidatableTaxonomyService $taxonomyService = null
+    ) {}
 
     /**
      * Validate JSON field value - ensure it's json encodable.
      *
      * @param $value
      * @param $field
+     *
      * @return string|bool
      */
     public function validateValue($value, $field) {
 
-        // Validate JSON fields.
-        if ($value === null || is_object($value) || is_array($value))
+        if ($value === null)
             return true;
 
-        // Attempt json_encode
-        if (json_decode($value, true) === null) {
-            return  "Invalid json value supplied for ".$field->getName().".  Please ensure that the data is well formed with keys and string values quoted with double quotes.";
-        } else {
+        if (is_string($value)) {
+
+            try {
+                $decodedValue = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
+            } catch (throwable $e) {
+                return  "Invalid json value supplied for "
+                    .$field->getName()
+                    .".  Please ensure that the data is well formed with keys and string values quoted with double quotes.";
+            }
+        }
+        else if (is_object($value)) {
+            $decodedValue = (array) $value;
+        }
+        else if (is_array($value)) {
+            $decodedValue = $value;
+        }
+        else {
+            return "Invalid json value supplied for " . $field->getName() . ". Expected a JSON object." ;
+        }
+
+        // move on if no taxonomy keys are set
+        if (empty($this->taxonomyKeys)) {
             return true;
         }
 
-        // ToDo: Include checks against validatable schemas
+        if (!$this->taxonomyService) {
+            return "Taxonomy validation is not configured for " . $field->getName() . "." ;
+        }
 
+        // Taxonomy validation expects an object
+        if (!is_array($decodedValue) || $decodedValue === [] || array_is_list($decodedValue)) {
+            return "Invalid json value supplied for " . $field->getName() . ". Expected an object." ;
+        }
+
+        try {
+
+            $validationErrors = $this->taxonomyService->validateArrayAgainstValidatableTaxonomies(
+                dataArray: $decodedValue,
+                taxonomyKeys: $this->taxonomyKeys
+            );
+        } catch (Throwable $e) {
+            return "Unable to validate JSON data for " . $field->getName() . ": " . $e->getMessage();
+        }
+
+        if (!empty($validationErrors)) {
+            return "Invalid JSON data supplied for " . $field->getName() . ": " . json_encode($validationErrors);
+        }
+
+        return true;
     }
 }

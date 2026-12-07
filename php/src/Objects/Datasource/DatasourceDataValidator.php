@@ -3,6 +3,7 @@
 namespace Kinintel\Objects\Datasource;
 
 use Exception;
+use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
 use Kinintel\ValueObjects\Dataset\Field;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateResultItemValidationErrors;
@@ -28,9 +29,16 @@ class DatasourceDataValidator {
      *
      * @param array|null $fields
      */
-    public function __construct(?array $fields = []) {
+    public function __construct(
+        ?array $fields = [],
+        ?ValidatableTaxonomyService $validatableTaxonomyService = null
+    ) {
 
         foreach ($fields ?? [] as $field) {
+
+            if (($field instanceof DatasourceUpdateField) && $validatableTaxonomyService)
+                $field->setValidatableTaxonomyService($validatableTaxonomyService);
+
             if (($field instanceof DatasourceUpdateField) && sizeof($field->returnValidators()))
                 $this->validationFields[] = $field;
 

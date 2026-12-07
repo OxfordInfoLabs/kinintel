@@ -13,6 +13,7 @@ use Kinintel\Objects\FieldValidator\RequiredFieldValidator;
 use Kinintel\Objects\FieldValidator\JSONFieldValidator;
 use Kinintel\Services\Dataset\DatasetService;
 use Kinintel\Services\Datasource\DatasourceService;
+use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
 use Kinintel\ValueObjects\Dataset\Field;
 
 class DatasourceUpdateField extends Field {
@@ -47,6 +48,11 @@ class DatasourceUpdateField extends Field {
      */
     private $datasetService;
 
+    /**
+     * @var ValidatableTaxonomyService
+     */
+    private $validatableTaxonomyService;
+
 
     /**
      * Field constructor.
@@ -63,9 +69,29 @@ class DatasourceUpdateField extends Field {
      * @param string $previousName
      * @param DatasourceUpdateFieldValidatorConfig[] $validators
      */
-    public function __construct($name, $title = null, $valueExpression = null, $type = self::TYPE_STRING, $keyField = false, $required = false, $flattenArray = false, $valueExpressionOnNullOnly = false, $typeConfig = [],
-                                $previousName = "", $validators = []) {
-        parent::__construct($name, $title, $valueExpression, $type, $keyField, $required, $flattenArray, $valueExpressionOnNullOnly, $typeConfig);
+    public function __construct(
+        $name, $title = null,
+        $valueExpression = null,
+        $type = self::TYPE_STRING,
+        $keyField = false,
+        $required = false,
+        $flattenArray = false,
+        $valueExpressionOnNullOnly = false,
+        $typeConfig = [],
+        $previousName = "",
+        $validators = []
+    ) {
+        parent::__construct(
+            $name,
+            $title,
+            $valueExpression,
+            $type,
+            $keyField,
+            $required,
+            $flattenArray,
+            $valueExpressionOnNullOnly,
+            $typeConfig
+        );
         $this->previousName = $previousName;
         $this->validatorConfigs = $validators;
 
@@ -118,6 +144,12 @@ class DatasourceUpdateField extends Field {
         $this->datasetService = $datasetService;
     }
 
+    public function setValidatableTaxonomyService(
+        ?ValidatableTaxonomyService $validatableTaxonomyService
+    ): void {
+        $this->validatableTaxonomyService = $validatableTaxonomyService;
+    }
+
 
     /**
      * Validate a value for this update field
@@ -150,13 +182,19 @@ class DatasourceUpdateField extends Field {
             switch ($this->getType()) {
                 case Field::TYPE_INTEGER:
                     $fieldConfig = $this->returnFieldTypeConfig();
-                    $this->validators[] = new NumericFieldValidator(false,
-                        $fieldConfig?->getMinimumValue(), $fieldConfig?->getMaximumValue());
+                    $this->validators[] = new NumericFieldValidator(
+                        false,
+                        $fieldConfig?->getMinimumValue(),
+                        $fieldConfig?->getMaximumValue()
+                    );
                     break;
                 case Field::TYPE_FLOAT:
                     $fieldConfig = $this->returnFieldTypeConfig();
-                    $this->validators[] = new NumericFieldValidator(true,
-                        $fieldConfig?->getMinimumValue(), $fieldConfig?->getMaximumValue());
+                    $this->validators[] = new NumericFieldValidator(
+                        true,
+                        $fieldConfig?->getMinimumValue(),
+                        $fieldConfig?->getMaximumValue()
+                    );
                     break;
                 case Field::TYPE_BOOLEAN:
                     $this->validators[] = new BooleanFieldValidator();
@@ -171,13 +209,16 @@ class DatasourceUpdateField extends Field {
                     $fieldConfig = $this->returnFieldTypeConfig();
                     $this->validators[] = new JSONFieldValidator(
                         $fieldConfig?->getTaxonomyKeys(),
-                        $fieldConfig?->getTaxonomyKeysProperty()
+                        $this->validatableTaxonomyService
                     );
                     break;
                 case Field::TYPE_PICK_FROM_SOURCE:
                     $fieldConfig = $this->returnFieldTypeConfig();
-                    $validator = new PickFromSourceFieldValidator($fieldConfig->getValueFieldName(),
-                        $fieldConfig->getDatasetInstanceId(), $fieldConfig->getDatasourceInstanceKey());
+                    $validator = new PickFromSourceFieldValidator(
+                        $fieldConfig->getValueFieldName(),
+                        $fieldConfig->getDatasetInstanceId(),
+                        $fieldConfig->getDatasourceInstanceKey()
+                    );
 
                     if ($this->datasetService)
                         $validator->setDatasetService($this->datasetService);
