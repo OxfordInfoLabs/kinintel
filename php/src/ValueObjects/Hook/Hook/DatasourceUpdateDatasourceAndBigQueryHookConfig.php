@@ -9,17 +9,19 @@ class DatasourceUpdateDatasourceAndBigQueryHookConfig implements DatasourceHookC
 
     /**
      * @param string $targetDatasourceKey
-     * @param Field[] $fields
      * @param string $bigQueryTableName
-     * @param int $bigQueryDatasetId
-     * @param int $bigQueryProjectId
+     * @param string $bigQueryDatasetId
+     * @param string $bigQueryProjectId
+     * @param Field[] $fields
+     * @param string|null $bigQueryDataTransformer
      */
     public function __construct(
         private string $targetDatasourceKey,
-        private array $fields = [],
         private string $bigQueryTableName,
-        private readonly int $bigQueryDatasetId,
-        private readonly int $bigQueryProjectId
+        private readonly string $bigQueryDatasetId,
+        private readonly string $bigQueryProjectId,
+        private array $fields = [],
+        private ?string $bigQueryDataTransformer = null
     ) {
     }
 
@@ -40,22 +42,6 @@ class DatasourceUpdateDatasourceAndBigQueryHookConfig implements DatasourceHookC
     }
 
     /**
-     * @return array
-     */
-    public function getFields(): array {
-        return $this->fields;
-    }
-
-    /**
-     * @param array $fields
-     *
-     * @return void
-     */
-    public function setFields(array $fields): void {
-        $this->fields = $fields;
-    }
-
-    /**
      * @return string
      */
     public function getBigQueryTableName(): string {
@@ -72,17 +58,49 @@ class DatasourceUpdateDatasourceAndBigQueryHookConfig implements DatasourceHookC
     }
 
     /**
-     * @return int
+     * @return string
      */
-    public function getBigQueryDatasetId(): int {
+    public function getBigQueryDatasetId(): string {
         return $this->bigQueryDatasetId;
     }
 
     /**
-     * @return int
+     * @return string
      */
-    public function getBigQueryProjectId(): int {
+    public function getBigQueryProjectId(): string {
         return $this->bigQueryProjectId;
+    }
+
+    /**
+     * @return array
+     */
+    public function getFields(): array {
+        return $this->fields;
+    }
+
+    /**
+     * @param array $fields
+     *
+     * @return void
+     */
+    public function setFields(array $fields): void {
+        $this->fields = $fields;
+    }
+
+    /**
+     * @return string|null
+     */
+    public function getBigQueryDataTransformer(): ?string {
+        return $this->bigQueryDataTransformer;
+    }
+
+    /**
+     * @param string|null $bigQueryDataTransformer
+     *
+     * @return void
+     */
+    public function setBigQueryDataTransformer(?string $bigQueryDataTransformer): void {
+        $this->bigQueryDataTransformer = $bigQueryDataTransformer;
     }
 
 }

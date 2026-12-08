@@ -3,10 +3,13 @@
 namespace Kinintel\Services\Hook\Hook;
 
 use Google\Cloud\BigQuery\BigQueryClient;
+use InvalidArgumentException;
+use Kinintel\Exception\UnsupportedDatasetException;
 use Kinintel\Objects\Dataset\Tabular\ArrayTabularDataset;
 use Kinintel\Objects\Datasource\UpdatableDatasource;
 use Kinintel\Services\Datasource\DatasourceService;
 use Kinintel\Services\Hook\DatasourceHook;
+use Kinintel\Services\Hook\Hook\BigQueryTransformer\BigQueryDataTransformer;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdate;
 use Kinintel\ValueObjects\Hook\Hook\DatasourceUpdateDatasourceAndBigQueryHookConfig;
 use Kinintel\ValueObjects\Hook\Hook\DatasourceUpdateDatasourceHookConfig;
@@ -41,8 +44,9 @@ class DatasourceUpdateDatasourceAndBigQueryHook implements DatasourceHook {
      * @param array $updateData
      *
      * @return void
+     * @throws UnsupportedDatasetException
      */
-    public function processHook($hookConfig, $updateMode, $updateData) {
+    public function processHook($hookConfig, $updateMode, $updateData): void {
 
         if ($hookConfig->getFields()) {
             $data = (new ArrayTabularDataset($hookConfig->getFields(), $updateData))->getAllData();
@@ -62,7 +66,22 @@ class DatasourceUpdateDatasourceAndBigQueryHook implements DatasourceHook {
             true
         );
 
-        // send the data to bigQuery
+        // If a bigQuery transformer is configured, then transform the data
+        $bigQueryData = $data;
+        $transformerClass = $hookConfig->getBigQueryDataTransformer();
+
+        if ($transformerClass) {
+            if (!is_a($transformerClass, BigQueryDataTransformer::class, true)) {
+                throw new InvalidArgumentException(
+                    "Configured BigQuery data transformer must implement " . BigQueryDataTransformer::class
+                );
+            }
+
+            $transformer = new $transformerClass();
+            $bigQueryData = $transformer->transform($bigQueryData);
+        }
+
+        // get the table we want to send the data to in bigQuery
         $bigQueryDataset = $this->bigQueryClient->dataset(
             $hookConfig->getBigQueryDatasetId(),
             $hookConfig->getBigQueryProjectId()
@@ -73,9 +92,11 @@ class DatasourceUpdateDatasourceAndBigQueryHook implements DatasourceHook {
         // reformat to bigQuery expected format
         $formattedData = array_map(
             fn($data) => ["data" => $data],
-            $data
+            $bigQueryData
         );
 
-        $bigQueryTable->insertRows($formattedData);
+        if ($formattedData) {
+            $bigQueryTable->insertRows($formattedData);
+        }
     }
 }
