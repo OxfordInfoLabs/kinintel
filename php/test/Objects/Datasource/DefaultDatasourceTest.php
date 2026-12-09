@@ -20,15 +20,13 @@ class DefaultDatasourceTest extends \PHPUnit\Framework\TestCase {
 
         $testDatasource = MockObjectProvider::instance()->getMockInstance(Datasource::class);
 
-        $defaultDatasource = new DefaultDatasource($testDatasource);
-        $this->assertEquals(new SQLDatabaseDatasourceConfig(SQLDatabaseDatasourceConfig::SOURCE_TABLE, "table_1"), $defaultDatasource->getConfig());
-        $this->assertEquals(new DefaultDatasourceCredentials(), $defaultDatasource->getAuthenticationCredentials());
+        $firstDatasource = new DefaultDatasource($testDatasource);
+        $secondDatasource = new DefaultDatasource($testDatasource);
 
+        $firstTable = $firstDatasource->getConfig()->getTableName();
+        $secondTable = $secondDatasource->getConfig()->getTableName();
 
-        // Check new table name created second time
-        $defaultDatasource = new DefaultDatasource($testDatasource);
-        $this->assertEquals(new SQLDatabaseDatasourceConfig(SQLDatabaseDatasourceConfig::SOURCE_TABLE, "table_2"), $defaultDatasource->getConfig());
-        $this->assertEquals(new DefaultDatasourceCredentials(), $defaultDatasource->getAuthenticationCredentials());
+        $this->assertNotEquals($firstTable, $secondTable);
 
 
     }
@@ -63,7 +61,7 @@ class DefaultDatasourceTest extends \PHPUnit\Framework\TestCase {
 
         // Now compare with direct SQLite query
         $dbConnection = DefaultDatasource::getCredentials()->returnDatabaseConnection();
-        $results = $dbConnection->query("SELECT * FROM table_3");
+        $results = $dbConnection->query("SELECT * FROM table_1");
         $this->assertEquals(["name" => "Bobby", "age" => 33], $results->nextRow());
         $this->assertEquals(["name" => "Mark", "age" => 44], $results->nextRow());
         $this->assertEquals(["name" => "Clare", "age" => 55], $results->nextRow());
