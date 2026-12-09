@@ -32,8 +32,12 @@ class DatasourceHookServiceTest extends TestBase {
         $this->dataProcessorService = MockObjectProvider::mock(DataProcessorService::class);
         $this->scheduledTaskService = MockObjectProvider::mock(ScheduledTaskService::class);
         $this->activeRecordInterceptor = MockObjectProvider::mock(ActiveRecordInterceptor::class);
-        $this->hookService = new DatasourceHookService($this->dataProcessorService, $this->scheduledTaskService,
-            Container::instance()->get(ObjectBinder::class), $this->activeRecordInterceptor);
+        $this->hookService = new DatasourceHookService(
+            $this->dataProcessorService,
+            $this->scheduledTaskService,
+            Container::instance()->get(ObjectBinder::class),
+            $this->activeRecordInterceptor
+        );
         AuthenticationHelper::login("admin@kinicart.com", "password");
     }
 

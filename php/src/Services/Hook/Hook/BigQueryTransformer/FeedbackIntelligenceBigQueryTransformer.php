@@ -40,14 +40,14 @@ class FeedbackIntelligenceBigQueryTransformer implements BigQueryDataTransformer
             $extraData = $dataItem["extra_data"] ?? null;
 
             // Ignore rows with bad signal data
-            if ($signal === null || !is_array($extraData) || empty($extraData)) {
+            if (!is_string($signal) || trim($signal) === "" || !is_array($extraData) || empty($extraData)) {
                 continue;
             }
 
             $intelligenceKey = $extraData["intelligence_source_key"] ?? null;
 
             // Ignore rows with no intelligence key
-            if ($intelligenceKey === null) {
+            if (!is_string($intelligenceKey) || trim($intelligenceKey) === "") {
                 continue;
             }
 

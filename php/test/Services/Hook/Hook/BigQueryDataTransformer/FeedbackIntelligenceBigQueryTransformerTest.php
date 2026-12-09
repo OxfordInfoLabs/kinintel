@@ -65,10 +65,25 @@ class FeedbackIntelligenceBigQueryTransformerTest extends TestCase {
 
         $transformer = new FeedbackIntelligenceBigQueryTransformer();
 
-        $this->assertSame(
-            $transformedData,
-            $transformer->transform($originalData)
-        );
+        $this->assertSame($transformedData, $transformer->transform($originalData));
+    }
+
+    public function testOnlyIntelligenceSourceKeyProducesNoRows() {
+
+        $transformer = new FeedbackIntelligenceBigQueryTransformer();
+
+        $originalData = [
+            [
+                "signal" => "testSignal1",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "type" => "feedback_intelligence",
+                "extra_data" => [
+                    "intelligence_source_key" => "testIntelligenceValue"
+                ]
+            ]
+        ];
+
+        $this->assertSame([], $transformer->transform($originalData));
     }
 
     public function testEmptyDataReturnsEmptyArray() {
@@ -76,6 +91,21 @@ class FeedbackIntelligenceBigQueryTransformerTest extends TestCase {
         $originalData = [];
 
         $transformer = new FeedbackIntelligenceBigQueryTransformer();
+
+        $this->assertSame([], $transformer->transform($originalData));
+    }
+
+    public function testEmptyExtraDataIsIgnored() {
+
+        $transformer = new FeedbackIntelligenceBigQueryTransformer();
+
+        $originalData = [
+            [
+                "signal" => "testSignal1",
+                "type" => "feedback_intelligence",
+                "extra_data" => []
+            ]
+        ];
 
         $this->assertSame([], $transformer->transform($originalData));
     }
@@ -159,10 +189,7 @@ class FeedbackIntelligenceBigQueryTransformerTest extends TestCase {
 
         $transformer = new FeedbackIntelligenceBigQueryTransformer();
 
-        $this->assertSame(
-            $transformedData,
-            $transformer->transform($originalData)
-        );
+        $this->assertSame($transformedData, $transformer->transform($originalData));
     }
 
     public function testMalformedFeedbackIntelligenceDataIsIgnored() {
@@ -200,6 +227,42 @@ class FeedbackIntelligenceBigQueryTransformerTest extends TestCase {
                     "testKey8" => "testValue8"
                 ]
             ],
+            [
+                "signal" => "testSignal5",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "type" => "feedback_intelligence",
+                "extra_data" => [
+                    "intelligence_source_key" => " ", // whitespace intelligence source key
+                    "testKey9" => "testValue9",
+                    "testKey10" => "testValue10"
+                ]
+            ],
+        ];
+
+        $transformer = new FeedbackIntelligenceBigQueryTransformer();
+
+        $this->assertSame([], $transformer->transform($originalData));
+    }
+
+    public function testFeedbackWithEmptySignalIsIgnored() {
+
+        $originalData = [
+            [
+                "signal" => "",
+                "type" => "feedback_intelligence",
+                "extra_data" => [
+                    "intelligence_source_key" => "testIntelligenceValue",
+                    "testKey1" => "testValue1"
+                ]
+            ],
+            [
+                "signal" => "   ",
+                "type" => "feedback_intelligence",
+                "extra_data" => [
+                    "intelligence_source_key" => "testIntelligenceValue",
+                    "testKey2" => "testValue2"
+                ]
+            ]
         ];
 
         $transformer = new FeedbackIntelligenceBigQueryTransformer();
@@ -267,10 +330,154 @@ class FeedbackIntelligenceBigQueryTransformerTest extends TestCase {
 
         $transformer = new FeedbackIntelligenceBigQueryTransformer();
 
-        $this->assertSame(
-            $transformedData,
-            $transformer->transform($originalData)
-        );
+        $timeBefore = time();
+
+        $result = $transformer->transform($originalData);
+
+        $timeAfter = time();
+
+        for ($i = 0; $i < count($result); $i++) {
+            $item = $result[$i];
+
+            $this->assertSame($transformedData[$i]["signal"], $item["signal"]);
+            $this->assertSame($transformedData[$i]["intelligence_key"], $item["intelligence_key"]);
+            $this->assertSame($transformedData[$i]["key"], $item["key"]);
+            $this->assertSame($transformedData[$i]["value"], $item["value"]);
+
+            $this->assertNotFalse(strtotime($item['feedback_date']));
+
+            $this->assertGreaterThanOrEqual(
+                $timeBefore,
+                strtotime($item['feedback_date'])
+            );
+
+            $this->assertLessThanOrEqual(
+                $timeAfter,
+                strtotime($item['feedback_date'])
+            );
+        }
+    }
+
+    public function testInvalidIntelligenceSourceKeyIsIgnored() {
+
+        $originalData = [
+            [
+                "signal" => "testSignal1",
+                "type" => "feedback_intelligence",
+                "extra_data" => [
+                    "intelligence_source_key" => ["invalid"],
+                    "testKey1" => "testValue1"
+                ]
+            ],
+            [
+                "signal" => "testSignal2",
+                "type" => "feedback_intelligence",
+                "extra_data" => [
+                    "intelligence_source_key" => 123,
+                    "testKey2" => "testValue2"
+                ]
+            ]
+        ];
+
+        $transformer = new FeedbackIntelligenceBigQueryTransformer();
+
+        $this->assertSame([], $transformer->transform($originalData));
+    }
+
+    public function testFalseyFeedbackValuesArePreserved() {
+
+        $originalData = [
+            [
+                "signal" => "testSignal1",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "type" => "feedback_intelligence",
+                "extra_data" => [
+                    "intelligence_source_key" => "testIntelligenceValue",
+                    "zero" => 0,
+                    "false" => false,
+                    "emptyString" => ""
+                ]
+            ]
+        ];
+
+        $transformedData = [
+            [
+                "signal" => "testSignal1",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "intelligence_key" => "testIntelligenceValue",
+                "key" => "zero",
+                "value" => 0
+            ],
+            [
+                "signal" => "testSignal1",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "intelligence_key" => "testIntelligenceValue",
+                "key" => "false",
+                "value" => false
+            ],
+            [
+                "signal" => "testSignal1",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "intelligence_key" => "testIntelligenceValue",
+                "key" => "emptyString",
+                "value" => ""
+            ]
+        ];
+
+        $transformer = new FeedbackIntelligenceBigQueryTransformer();
+
+        $this->assertSame($transformedData, $transformer->transform($originalData));
+    }
+
+    public function testMalformedRecordsDoNotPreventValidRecordsBeingTransformed() {
+
+        $originalData = [
+            [
+                "signal" => "testSignal1",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "type" => "feedback_intelligence",
+                "extra_data" => [
+                    "intelligence_source_key" => "testIntelligenceValue",
+                    "testKey1" => "testValue1"
+                ]
+            ],
+            [
+                "signal" => "testSignal2",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "type" => "feedback_intelligence",
+                "extra_data" => "invalid" // invalid extra_data
+            ],
+            [
+                "signal" => "testSignal3",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "type" => "feedback_intelligence",
+                "extra_data" => [
+                    "intelligence_source_key" => "testIntelligenceValue",
+                    "testKey3" => "testValue3"
+                ]
+            ]
+        ];
+
+        $transformedData = [
+            [
+                "signal" => "testSignal1",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "intelligence_key" => "testIntelligenceValue",
+                "key" => "testKey1",
+                "value" => "testValue1"
+            ],
+            [
+                "signal" => "testSignal3",
+                "feedback_date" => "YYYY-MM-DD HH:ii:ss",
+                "intelligence_key" => "testIntelligenceValue",
+                "key" => "testKey3",
+                "value" => "testValue3"
+            ]
+        ];
+
+        $transformer = new FeedbackIntelligenceBigQueryTransformer();
+
+        $this->assertSame($transformedData, $transformer->transform($originalData));
     }
 
 }
