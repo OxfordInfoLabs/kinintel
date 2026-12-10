@@ -217,6 +217,7 @@ class DatasourceUpdateField extends Field {
                     if ($this->validatableTaxonomyService)
                         $validator->setValidatableTaxonomyService($this->validatableTaxonomyService);
 
+                    $this->validators[] = $validator;
                     break;
                 case Field::TYPE_PICK_FROM_SOURCE:
                     $fieldConfig = $this->returnFieldTypeConfig();

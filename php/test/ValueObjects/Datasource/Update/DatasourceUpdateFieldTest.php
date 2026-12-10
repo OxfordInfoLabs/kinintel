@@ -79,7 +79,7 @@ class DatasourceUpdateFieldTest extends TestCase {
         // JSON field values should be strictly validated
         $datasourceUpdateField = new DatasourceUpdateField("test", "Test", null, Field::TYPE_JSON);
         $this->assertTrue($datasourceUpdateField->validateValue('{"name": "Mark"}'));
-        $this->assertSame("Invalid json value supplied for test.  Please ensure that the data is well formed with keys and string values quoted with double quotes.", $datasourceUpdateField->validateValue("2024-01-01"));
+        $this->assertSame("Invalid json value supplied for test. Please ensure that the data is well formed with keys and string values quoted with double quotes.", $datasourceUpdateField->validateValue("2024-01-01"));
 
 
 
