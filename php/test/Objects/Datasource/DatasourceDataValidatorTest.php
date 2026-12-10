@@ -296,7 +296,7 @@ class DatasourceDataValidatorTest extends TestCase {
             [
                 new DatasourceUpdateResultItemValidationErrors(
                     0,
-                    ["extra_data" => "Invalid json value supplied for extra_data.  Please ensure that the data is well formed with keys and string values quoted with double quotes."]
+                    ["extra_data" => "Invalid json value supplied for extra_data. Please ensure that the data is well formed with keys and string values quoted with double quotes."]
                 ),
             ],
             $validationErrors
@@ -411,7 +411,7 @@ class DatasourceDataValidatorTest extends TestCase {
                 new DatasourceUpdateResultItemValidationErrors(
                     0,
                     [
-                        "extra_data" => "Invalid JSON data supplied for extra_data: " . json_encode($taxonomyErrors)
+                        "extra_data" => "Invalid json data supplied for extra_data: " . json_encode($taxonomyErrors)
                     ]
                 )
             ],

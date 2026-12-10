@@ -129,7 +129,7 @@ class DatasourceUpdateField extends Field {
     /**
      * testing only
      *
-     * @param DatasourceService|object $datasourceService
+     * @param DatasourceService|null $datasourceService
      */
     public function setDatasourceService(?DatasourceService $datasourceService): void {
         $this->datasourceService = $datasourceService;
@@ -138,12 +138,15 @@ class DatasourceUpdateField extends Field {
     /**
      * testing only
      *
-     * @param DatasetService|object $datasetService
+     * @param DatasetService|null $datasetService
      */
     public function setDatasetService(?DatasetService $datasetService): void {
         $this->datasetService = $datasetService;
     }
 
+    /**
+     * @param ValidatableTaxonomyService|null $validatableTaxonomyService
+     */
     public function setValidatableTaxonomyService(
         ?ValidatableTaxonomyService $validatableTaxonomyService
     ): void {
@@ -207,10 +210,13 @@ class DatasourceUpdateField extends Field {
                     break;
                 case Field::TYPE_JSON:
                     $fieldConfig = $this->returnFieldTypeConfig();
-                    $this->validators[] = new JSONFieldValidator(
+                    $validator = new JSONFieldValidator(
                         $fieldConfig?->getTaxonomyKeys(),
-                        $this->validatableTaxonomyService
                     );
+
+                    if ($this->validatableTaxonomyService)
+                        $validator->setValidatableTaxonomyService($this->validatableTaxonomyService);
+
                     break;
                 case Field::TYPE_PICK_FROM_SOURCE:
                     $fieldConfig = $this->returnFieldTypeConfig();

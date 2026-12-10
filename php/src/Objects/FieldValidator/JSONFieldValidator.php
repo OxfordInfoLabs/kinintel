@@ -7,11 +7,13 @@ use throwable;
 
 class JSONFieldValidator implements FieldValidator {
 
+    private ?ValidatableTaxonomyService $taxonomyService = null;
 
-    public function __construct(
-        private ?array                      $taxonomyKeys = null,
-        private ?ValidatableTaxonomyService $taxonomyService = null
-    ) {}
+    public function __construct(private ?array $taxonomyKeys = null) {}
+
+    public function setValidatableTaxonomyService(ValidatableTaxonomyService $taxonomyService): void {
+        $this->taxonomyService = $taxonomyService;
+    }
 
     /**
      * Validate JSON field value - ensure it's json encodable.
@@ -33,7 +35,7 @@ class JSONFieldValidator implements FieldValidator {
             } catch (throwable $e) {
                 return  "Invalid json value supplied for "
                     .$field->getName()
-                    .".  Please ensure that the data is well formed with keys and string values quoted with double quotes.";
+                    .". Please ensure that the data is well formed with keys and string values quoted with double quotes.";
             }
         }
         else if (is_object($value)) {
@@ -43,7 +45,7 @@ class JSONFieldValidator implements FieldValidator {
             $decodedValue = $value;
         }
         else {
-            return "Invalid json value supplied for " . $field->getName() . ". Expected a JSON object." ;
+            return "Invalid json value supplied for " . $field->getName() . ". Expected a json object." ;
         }
 
         // move on if no taxonomy keys are set
@@ -67,11 +69,11 @@ class JSONFieldValidator implements FieldValidator {
             );
 
         } catch (Throwable $e) {
-            return "Unable to validate JSON data for " . $field->getName() . ": " . $e->getMessage();
+            return "Unable to validate json data for " . $field->getName() . ": " . $e->getMessage();
         }
 
         if (!empty($validationErrors)) {
-            return "Invalid JSON data supplied for " . $field->getName() . ": " . json_encode($validationErrors);
+            return "Invalid json data supplied for " . $field->getName() . ": " . json_encode($validationErrors);
         }
 
         return true;

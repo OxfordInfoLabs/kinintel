@@ -12,10 +12,11 @@ use Kinintel\ValueObjects\Dataset\Field;
 use Kinintel\ValueObjects\Dataset\TypeConfig\NumericFieldTypeConfig;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateFieldValidatorConfig;
+use PHPUnit\Framework\TestCase;
 
 include_once "autoloader.php";
 
-class DatasourceUpdateFieldTest extends \PHPUnit\Framework\TestCase {
+class DatasourceUpdateFieldTest extends TestCase {
 
     public function setUp(): void {
         PickFromSourceFieldValidator::$allowedValuesBySource = [];
@@ -29,8 +30,8 @@ class DatasourceUpdateFieldTest extends \PHPUnit\Framework\TestCase {
             new DatasourceUpdateFieldValidatorConfig("numeric", ["allowDecimals" => true])
         ]);
 
-        $this->assertEquals(true, $datasourceUpdateField->validateValue("12"));
-        $this->assertEquals(true, $datasourceUpdateField->validateValue("12.5"));
+        $this->assertTrue($datasourceUpdateField->validateValue("12"));
+        $this->assertTrue($datasourceUpdateField->validateValue("12.5"));
         $this->assertSame("Invalid numeric value supplied for test", $datasourceUpdateField->validateValue("Pink"));
         $this->assertSame("Value required for test", $datasourceUpdateField->validateValue(""));
 
@@ -61,30 +62,30 @@ class DatasourceUpdateFieldTest extends \PHPUnit\Framework\TestCase {
 
         // Floats should be strictly validated
         $datasourceUpdateField = new DatasourceUpdateField("test", "Test", null, Field::TYPE_FLOAT);
-        $this->assertEquals(true, $datasourceUpdateField->validateValue("12"));
-        $this->assertEquals(true, $datasourceUpdateField->validateValue("12.5"));
+        $this->assertTrue($datasourceUpdateField->validateValue("12"));
+        $this->assertTrue($datasourceUpdateField->validateValue("12.5"));
         $this->assertSame("Invalid numeric value supplied for test", $datasourceUpdateField->validateValue("Bad"));
 
         // Dates should be strictly validated
         $datasourceUpdateField = new DatasourceUpdateField("test", "Test", null, Field::TYPE_DATE);
-        $this->assertEquals(true, $datasourceUpdateField->validateValue("1996-01-02"));
+        $this->assertTrue($datasourceUpdateField->validateValue("1996-01-02"));
         $this->assertSame("Invalid date value supplied for test", $datasourceUpdateField->validateValue("2024-01-01 10:00:00"));
 
         // Date times should be strictly validated
         $datasourceUpdateField = new DatasourceUpdateField("test", "Test", null, Field::TYPE_DATE_TIME);
-        $this->assertEquals(true, $datasourceUpdateField->validateValue("1996-01-02 10:00:00"));
+        $this->assertTrue($datasourceUpdateField->validateValue("1996-01-02 10:00:00"));
         $this->assertSame("Invalid date time value supplied for test", $datasourceUpdateField->validateValue("2024-01-01"));
 
         // JSON field values should be strictly validated
         $datasourceUpdateField = new DatasourceUpdateField("test", "Test", null, Field::TYPE_JSON);
-        $this->assertEquals(true, $datasourceUpdateField->validateValue('{"name": "Mark"}'));
+        $this->assertTrue($datasourceUpdateField->validateValue('{"name": "Mark"}'));
         $this->assertSame("Invalid json value supplied for test.  Please ensure that the data is well formed with keys and string values quoted with double quotes.", $datasourceUpdateField->validateValue("2024-01-01"));
 
 
 
         // Required fields should be validated
         $datasourceUpdateField = new DatasourceUpdateField("test", "Test", null, Field::TYPE_STRING,false,true);
-        $this->assertEquals(true, $datasourceUpdateField->validateValue("Hello"));
+        $this->assertTrue($datasourceUpdateField->validateValue("Hello"));
         $this->assertSame("Value required for test", $datasourceUpdateField->validateValue(""));
         $this->assertSame("Value required for test", $datasourceUpdateField->validateValue(null));
 
@@ -142,11 +143,6 @@ class DatasourceUpdateFieldTest extends \PHPUnit\Framework\TestCase {
         $this->assertTrue($datasourceUpdateField->validateValue(5));
         $this->assertSame("Invalid value supplied for test", $datasourceUpdateField->validateValue("11"));
         $this->assertSame("Invalid value supplied for test", $datasourceUpdateField->validateValue("Other"));
-
-
-
-
-
     }
 
 

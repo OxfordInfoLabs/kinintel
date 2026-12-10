@@ -5,32 +5,200 @@ namespace Kinintel\Test\Objects\FieldValidator;
 
 use Kinintel\Objects\FieldValidator\JSONFieldValidator;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
+use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
 use PHPUnit\Framework\TestCase;
 
 include_once "autoloader.php";
 
 class JSONFieldValidatorTest extends TestCase {
 
-    public function testValidationPerformedCorrectlyForInvalidAndValidJSONValues() {
+    private DatasourceUpdateField $field;
+
+    protected function setUp(): void {
+        $this->field = new DatasourceUpdateField("bingo");
+    }
+
+    public function testValidJSONValuesAreAcceptedWithoutTaxonomyValidation() {
 
         $validator = new JSONFieldValidator();
-        $field = new DatasourceUpdateField("bingo");
 
-        // Valid JSON values including nulls
-        $this->assertTrue($validator->validateValue('"hello"', $field));
-        $this->assertTrue($validator->validateValue(3, $field));
-        $this->assertTrue($validator->validateValue(null, $field));
-        $this->assertTrue($validator->validateValue('3', $field));
-        $this->assertTrue($validator->validateValue('{"name": "Mark", "age": 12}', $field));
-        $this->assertTrue($validator->validateValue('[{"name": "Mark", "age": 12}, "james", 5]', $field));
-        $this->assertTrue($validator->validateValue(["name" => "mark", "age" => 5], $field));
+        $this->assertTrue($validator->validateValue('"hello"', $this->field));
+        $this->assertTrue($validator->validateValue('3', $this->field));
+        $this->assertTrue($validator->validateValue('{"name": "Mark", "age": 12}', $this->field));
+        $this->assertTrue($validator->validateValue('[{"name": "Mark", "age": 12}, "James", 5]', $this->field));
 
-        $this->assertSame("Invalid json value supplied for bingo.  Please ensure that the data is well formed with keys and string values quoted with double quotes.", $validator->validateValue("Mark", $field));
-        $this->assertSame("Invalid json value supplied for bingo.  Please ensure that the data is well formed with keys and string values quoted with double quotes.", $validator->validateValue('{Mark', $field));
-        $this->assertSame("Invalid json value supplied for bingo.  Please ensure that the data is well formed with keys and string values quoted with double quotes.", $validator->validateValue('{"key": mark}', $field));
-        $this->assertSame("Invalid json value supplied for bingo.  Please ensure that the data is well formed with keys and string values quoted with double quotes.", $validator->validateValue('{key: "mark"}', $field));
+        // Already decoded JSON values
+        $this->assertTrue($validator->validateValue(["name" => "mark", "age" => 12], $this->field));
+        $this->assertTrue($validator->validateValue((object)["name" => "Mark"], $this->field));
+        $this->assertTrue($validator->validateValue(null, $this->field));
+    }
 
+    public function testInvalidJSONStringsAreRejectedWithoutTaxonomyValidation() {
 
+        $validator = new JSONFieldValidator();
+
+        $expectedError = "Invalid json value supplied for bingo. Please ensure that the data is well formed with keys and string values quoted with double quotes.";
+
+        $this->assertSame($expectedError, $validator->validateValue("Mark", $this->field));
+        $this->assertSame($expectedError, $validator->validateValue('{Mark', $this->field));
+        $this->assertSame($expectedError, $validator->validateValue('{"key": Mark}', $this->field));
+        $this->assertSame($expectedError, $validator->validateValue('{key: "Mark"}', $this->field));
+    }
+
+    public function testNonStringScalarValuesAreRejected() {
+
+        $validator = new JSONFieldValidator();
+
+        $this->assertSame(
+            "Invalid json value supplied for bingo. Expected a json object.",
+            $validator->validateValue(3, $this->field)
+        );
+
+        $this->assertSame(
+            "Invalid json value supplied for bingo. Expected a json object.",
+            $validator->validateValue(true, $this->field)
+        );
+    }
+
+    public function testTaxonomyValidationIsSkippedWhenNoTaxonomyKeysAreConfigured() {
+
+        $validatableTaxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $validatableTaxonomyService->expects($this->never())
+            ->method('validateArrayAgainstValidatableTaxonomies');
+
+        $validator = new JSONFieldValidator(
+            taxonomyKeys: null,
+        );
+
+        $validator->setValidatableTaxonomyService($validatableTaxonomyService);
+
+        $this->assertTrue($validator->validateValue('{"name": "Mark"}', $this->field));
+    }
+
+    public function testTaxonomyValidationReturnsTrueWhenDataPassesSchemaValidation() {
+
+        $taxonomyKeys = ["people"];
+        $data = ["name" => "Mark", "age" => 12];
+
+        $validatableTaxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $validatableTaxonomyService->expects($this->once())
+            ->method('validateArrayAgainstValidatableTaxonomies')
+            ->with(
+                dataArray: $data,
+                taxonomyKeys: $taxonomyKeys
+            )
+            ->willReturn([]);
+
+        $validator = new JSONFieldValidator(
+            taxonomyKeys: $taxonomyKeys,
+        );
+
+        $validator->setValidatableTaxonomyService($validatableTaxonomyService);
+
+        $this->assertTrue($validator->validateValue(json_encode($data), $this->field));
+    }
+
+    public function testTaxonomyValidationReturnsErrorsWhenDataFailsSchemaValidation() {
+
+        $taxonomyKeys = ["people"];
+        $data = ["name" => "Mark", "age" => "not numeric"];
+
+        $validationErrors = [
+            "age" => [
+                "numeric" => "Value must be numeric"
+            ]
+        ];
+
+        $validatableTaxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $validatableTaxonomyService->expects($this->once())
+            ->method('validateArrayAgainstValidatableTaxonomies')
+            ->with(
+                dataArray: $data,
+                taxonomyKeys: $taxonomyKeys
+            )
+            ->willReturn($validationErrors);
+
+        $validator = new JSONFieldValidator(
+            taxonomyKeys: $taxonomyKeys,
+        );
+
+        $validator->setValidatableTaxonomyService($validatableTaxonomyService);
+
+        $this->assertSame(
+            "Invalid json data supplied for bingo: " . json_encode($validationErrors),
+            $validator->validateValue(json_encode($data), $this->field)
+        );
+    }
+
+    public function testTaxonomyValidationRequiresAnObjectWhenTaxonomyKeysAreConfigured() {
+
+        $validatableTaxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $validatableTaxonomyService->expects($this->never())
+            ->method('validateArrayAgainstValidatableTaxonomies');
+
+        $validator = new JSONFieldValidator(
+            taxonomyKeys: ["people"],
+        );
+
+        $validator->setValidatableTaxonomyService($validatableTaxonomyService);
+
+        $expectedError = "Invalid json value supplied for bingo. Expected an object.";
+
+        $this->assertSame($expectedError, $validator->validateValue('["Mark", 12]', $this->field));
+        $this->assertSame($expectedError, $validator->validateValue('"Mark"', $this->field));
+        $this->assertSame($expectedError, $validator->validateValue('[]', $this->field));
+    }
+
+    public function testTaxonomyValidationCannotRunWithoutATaxonomyService() {
+
+        $validator = new JSONFieldValidator(
+            taxonomyKeys: ["people"]
+        );
+
+        $this->assertSame(
+            "Taxonomy validation is not configured for bingo.",
+            $validator->validateValue('{"name": "Mark"}', $this->field)
+        );
+    }
+
+    public function testTaxonomyServiceExceptionsAreReturnedAsValidationErrors() {
+
+        $validatableTaxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $validatableTaxonomyService->expects($this->once())
+            ->method('validateArrayAgainstValidatableTaxonomies')
+            ->willThrowException(new \RuntimeException("Taxonomy schema could not be loaded."));
+
+        $validator = new JSONFieldValidator(
+            taxonomyKeys: ["people"],
+        );
+
+        $validator->setValidatableTaxonomyService($validatableTaxonomyService);
+
+        $this->assertSame(
+            "Unable to validate json data for bingo: Taxonomy schema could not be loaded.",
+            $validator->validateValue('{"name": "Mark"}', $this->field)
+        );
+    }
+
+    public function testNullIsAcceptedEvenWhenTaxonomyValidationIsConfigured() {
+
+        $validatableTaxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $validatableTaxonomyService->expects($this->never())
+            ->method('validateArrayAgainstValidatableTaxonomies');
+
+        $validator = new JSONFieldValidator(
+            taxonomyKeys: ["people"],
+        );
+
+        $validator->setValidatableTaxonomyService($validatableTaxonomyService);
+
+        $this->assertTrue($validator->validateValue(null, $this->field));
     }
 
 }
