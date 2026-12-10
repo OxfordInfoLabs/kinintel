@@ -49,25 +49,25 @@ class DatasourceUpdateDatasourceAndBigQueryHook implements DatasourceHook {
     public function processHook($hookConfig, $updateMode, $updateData): void {
 
         if ($hookConfig->getFields()) {
-            $data = (new ArrayTabularDataset($hookConfig->getFields(), $updateData))->getAllData();
+            $datasourceData = (new ArrayTabularDataset($hookConfig->getFields(), $updateData))->getAllData();
         } else {
-            $data = $updateData;
+            $datasourceData = $updateData;
         }
 
         // Update the target datasource
         $this->datasourceService->updateDatasourceInstanceByKey(
             $hookConfig->getTargetDatasourceKey(),
             new DatasourceUpdate(
-                $updateMode == UpdatableDatasource::UPDATE_MODE_ADD ? $data : [],
-                $updateMode == UpdatableDatasource::UPDATE_MODE_UPDATE ? $data : [],
-                $updateMode == UpdatableDatasource::UPDATE_MODE_DELETE ? $data : [],
-                $updateMode == UpdatableDatasource::UPDATE_MODE_REPLACE ? $data : []
+                $updateMode == UpdatableDatasource::UPDATE_MODE_ADD ? $datasourceData : [],
+                $updateMode == UpdatableDatasource::UPDATE_MODE_UPDATE ? $datasourceData : [],
+                $updateMode == UpdatableDatasource::UPDATE_MODE_DELETE ? $datasourceData : [],
+                $updateMode == UpdatableDatasource::UPDATE_MODE_REPLACE ? $datasourceData : []
             ),
             true
         );
 
         // If a bigQuery transformer is configured, then transform the data
-        $bigQueryData = $data;
+        $bigQueryData = $updateData;
         $transformerClass = $hookConfig->getBigQueryDataTransformer();
 
         if ($transformerClass) {
