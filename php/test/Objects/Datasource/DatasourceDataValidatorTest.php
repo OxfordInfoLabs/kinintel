@@ -2,14 +2,12 @@
 
 namespace Kinintel\Test\Objects\Datasource;
 
-use Kinikit\Persistence\ORM\Exception\ObjectNotFoundException;
 use Kinintel\Objects\Datasource\DatasourceDataValidator;
 use Kinintel\Objects\Datasource\UpdatableDatasource;
 use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
 use Kinintel\ValueObjects\Dataset\Field;
 use Kinintel\ValueObjects\Dataset\TypeConfig\JSONFieldTypeConfig;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
-use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateFieldValidatorConfig;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateResultItemValidationErrors;
 use PHPUnit\Framework\TestCase;
 
@@ -71,10 +69,10 @@ class DatasourceDataValidatorTest extends TestCase {
         );
     }
 
-    public function testRequiredValidationErrorReturnedGenerallyForOperationsForRowsWithInsufficientExplicitPrimaryKey(){
+    public function testRequiredValidationErrorReturnedGenerallyForOperationsForRowsWithInsufficientExplicitPrimaryKey() {
 
         $validator = new DatasourceDataValidator([
-            new DatasourceUpdateField("name",null,null, Field::TYPE_STRING,true),
+            new DatasourceUpdateField("name", null, null, Field::TYPE_STRING, true),
             new DatasourceUpdateField("age", "Age", null, Field::TYPE_INTEGER, true)
         ]);
 
@@ -104,11 +102,11 @@ class DatasourceDataValidatorTest extends TestCase {
 
     }
 
-    public function testRequiredValidationErrorReturnedForUpdateAndDeleteOperationsForIdPrimaryKey(){
+    public function testRequiredValidationErrorReturnedForUpdateAndDeleteOperationsForIdPrimaryKey() {
 
         $validator = new DatasourceDataValidator([
-            new DatasourceUpdateField("identifier",null,null,Field::TYPE_ID),
-            new DatasourceUpdateField("name",null,null, Field::TYPE_STRING,true),
+            new DatasourceUpdateField("identifier", null, null, Field::TYPE_ID),
+            new DatasourceUpdateField("name", null, null, Field::TYPE_STRING, true),
             new DatasourceUpdateField("age", "Age", null, Field::TYPE_INTEGER, true)
         ]);
 
@@ -151,8 +149,8 @@ class DatasourceDataValidatorTest extends TestCase {
                     ["identifier" => "Value required for identifier for replace of items"]
                 ),
                 new DatasourceUpdateResultItemValidationErrors(
-                        1,
-                        ["identifier" => "Value required for identifier for replace of items"]
+                    1,
+                    ["identifier" => "Value required for identifier for replace of items"]
                 )
             ],
             $validationErrors

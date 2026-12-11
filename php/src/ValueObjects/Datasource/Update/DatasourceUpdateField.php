@@ -7,10 +7,10 @@ namespace Kinintel\ValueObjects\Datasource\Update;
 use Kinintel\Objects\FieldValidator\BooleanFieldValidator;
 use Kinintel\Objects\FieldValidator\DateFieldValidator;
 use Kinintel\Objects\FieldValidator\FieldValidator;
+use Kinintel\Objects\FieldValidator\JSONFieldValidator;
 use Kinintel\Objects\FieldValidator\NumericFieldValidator;
 use Kinintel\Objects\FieldValidator\PickFromSourceFieldValidator;
 use Kinintel\Objects\FieldValidator\RequiredFieldValidator;
-use Kinintel\Objects\FieldValidator\JSONFieldValidator;
 use Kinintel\Services\Dataset\DatasetService;
 use Kinintel\Services\Datasource\DatasourceService;
 use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
@@ -23,12 +23,10 @@ class DatasourceUpdateField extends Field {
      */
     private $previousName;
 
-
     /**
      * @var DatasourceUpdateFieldValidatorConfig[]
      */
     private $validatorConfigs;
-
 
     /**
      * Temporal validators array
@@ -36,7 +34,6 @@ class DatasourceUpdateField extends Field {
      * @var FieldValidator[]
      */
     private $validators = null;
-
 
     /**
      * @var DatasourceService
@@ -147,9 +144,7 @@ class DatasourceUpdateField extends Field {
     /**
      * @param ValidatableTaxonomyService|null $validatableTaxonomyService
      */
-    public function setValidatableTaxonomyService(
-        ?ValidatableTaxonomyService $validatableTaxonomyService
-    ): void {
+    public function setValidatableTaxonomyService(?ValidatableTaxonomyService $validatableTaxonomyService): void {
         $this->validatableTaxonomyService = $validatableTaxonomyService;
     }
 
@@ -183,6 +178,7 @@ class DatasourceUpdateField extends Field {
 
             // Add implicit type validators
             switch ($this->getType()) {
+
                 case Field::TYPE_INTEGER:
                     $fieldConfig = $this->returnFieldTypeConfig();
                     $this->validators[] = new NumericFieldValidator(
@@ -191,6 +187,7 @@ class DatasourceUpdateField extends Field {
                         $fieldConfig?->getMaximumValue()
                     );
                     break;
+
                 case Field::TYPE_FLOAT:
                     $fieldConfig = $this->returnFieldTypeConfig();
                     $this->validators[] = new NumericFieldValidator(
@@ -199,15 +196,19 @@ class DatasourceUpdateField extends Field {
                         $fieldConfig?->getMaximumValue()
                     );
                     break;
+
                 case Field::TYPE_BOOLEAN:
                     $this->validators[] = new BooleanFieldValidator();
                     break;
+
                 case Field::TYPE_DATE:
                     $this->validators[] = new DateFieldValidator(false);
                     break;
+
                 case Field::TYPE_DATE_TIME:
                     $this->validators[] = new DateFieldValidator(true);
                     break;
+
                 case Field::TYPE_JSON:
                     $fieldConfig = $this->returnFieldTypeConfig();
                     $validator = new JSONFieldValidator(
@@ -219,6 +220,7 @@ class DatasourceUpdateField extends Field {
 
                     $this->validators[] = $validator;
                     break;
+
                 case Field::TYPE_PICK_FROM_SOURCE:
                     $fieldConfig = $this->returnFieldTypeConfig();
                     $validator = new PickFromSourceFieldValidator(
@@ -244,6 +246,4 @@ class DatasourceUpdateField extends Field {
         }
         return $this->validators;
     }
-
-
 }

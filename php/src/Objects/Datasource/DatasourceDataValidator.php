@@ -2,7 +2,6 @@
 
 namespace Kinintel\Objects\Datasource;
 
-use Exception;
 use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
 use Kinintel\ValueObjects\Dataset\Field;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
@@ -31,7 +30,7 @@ class DatasourceDataValidator {
      * @param ValidatableTaxonomyService|null $validatableTaxonomyService
      */
     public function __construct(
-        ?array $fields = [],
+        ?array                      $fields = [],
         ?ValidatableTaxonomyService $validatableTaxonomyService = null
     ) {
 
@@ -80,11 +79,11 @@ class DatasourceDataValidator {
                     }
                 }
 
-                if ($this->idField){
+                if ($this->idField) {
                     $idFieldName = $this->idField->getName();
                     $idFieldHasValue = isset($dataItem[$idFieldName]);
 
-                    if (($updateMode == UpdatableDatasource::UPDATE_MODE_ADD) && $idFieldHasValue )
+                    if (($updateMode == UpdatableDatasource::UPDATE_MODE_ADD) && $idFieldHasValue)
                         $errors[$idFieldName] = "Value should not be supplied for $idFieldName when adding new items";
 
                     if (($updateMode !== UpdatableDatasource::UPDATE_MODE_ADD) && !$idFieldHasValue)

@@ -9,7 +9,8 @@ class JSONFieldValidator implements FieldValidator {
 
     private ?ValidatableTaxonomyService $taxonomyService = null;
 
-    public function __construct(private ?array $taxonomyKeys = null) {}
+    public function __construct(private ?array $taxonomyKeys = null) {
+    }
 
     public function setValidatableTaxonomyService(ValidatableTaxonomyService $taxonomyService): void {
         $this->taxonomyService = $taxonomyService;
@@ -33,19 +34,22 @@ class JSONFieldValidator implements FieldValidator {
             try {
                 $decodedValue = json_decode($value, true, 512, JSON_THROW_ON_ERROR);
             } catch (throwable $e) {
-                return  "Invalid json value supplied for "
-                    .$field->getName()
-                    .". Please ensure that the data is well formed with keys and string values quoted with double quotes.";
+                return "Invalid json value supplied for "
+                    . $field->getName()
+                    . ". Please ensure that the data is well formed with keys and string values quoted with double quotes.";
             }
         }
+
         else if (is_object($value)) {
-            $decodedValue = (array) $value;
+            $decodedValue = (array)$value;
         }
+
         else if (is_array($value)) {
             $decodedValue = $value;
         }
+
         else {
-            return "Invalid json value supplied for " . $field->getName() . ". Expected a json object." ;
+            return "Invalid json value supplied for " . $field->getName() . ". Expected a json object.";
         }
 
         // move on if no taxonomy keys are set
@@ -54,12 +58,12 @@ class JSONFieldValidator implements FieldValidator {
         }
 
         if (!$this->taxonomyService) {
-            return "Taxonomy validation is not configured for " . $field->getName() . "." ;
+            return "Taxonomy validation is not configured for " . $field->getName() . ".";
         }
 
         // Taxonomy validation expects an object
         if (!is_array($decodedValue) || $decodedValue === [] || array_is_list($decodedValue)) {
-            return "Invalid json value supplied for " . $field->getName() . ". Expected an object." ;
+            return "Invalid json value supplied for " . $field->getName() . ". Expected an object.";
         }
 
         try {

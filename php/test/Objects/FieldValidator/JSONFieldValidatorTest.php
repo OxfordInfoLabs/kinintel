@@ -4,8 +4,8 @@ namespace Kinintel\Test\Objects\FieldValidator;
 
 
 use Kinintel\Objects\FieldValidator\JSONFieldValidator;
-use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
 use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
+use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
 use PHPUnit\Framework\TestCase;
 
 include_once "autoloader.php";
