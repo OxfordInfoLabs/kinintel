@@ -385,7 +385,7 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
         $dataset->setColumns($columns);
 
         // Data validator
-        $datasourceDataValidator = new DatasourceDataValidator($columns);
+        $datasourceDataValidator = new DatasourceDataValidator($columns, $updateConfig->getValidatableTaxonomyService());
 
         do {
 

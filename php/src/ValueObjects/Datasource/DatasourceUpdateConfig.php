@@ -3,6 +3,9 @@
 
 namespace Kinintel\ValueObjects\Datasource;
 
+use Kinikit\Core\DependencyInjection\Container;
+use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
+
 /**
  * Base update config class - encodes the core behaviour we
  * require - namely a set of key fields.
@@ -27,6 +30,11 @@ class DatasourceUpdateConfig {
     private $mappedFields = [];
 
     /**
+     * @var ValidatableTaxonomyService
+     */
+    private $validatableTaxonomyService;
+
+    /**
      * DatasourceUpdateConfig constructor.
      *
      * @param string[] $keyFieldNames
@@ -35,6 +43,7 @@ class DatasourceUpdateConfig {
     public function __construct($keyFieldNames = [], $mappedFields = []) {
         $this->keyFieldNames = $keyFieldNames;
         $this->mappedFields = $mappedFields;
+        $this->validatableTaxonomyService = Container::instance()->get(ValidatableTaxonomyService::class);
     }
 
 
@@ -66,5 +75,19 @@ class DatasourceUpdateConfig {
         $this->mappedFields = $mappedFields;
     }
 
+    /**
+     * @return ValidatableTaxonomyService
+     */
+    public function getValidatableTaxonomyService(): ValidatableTaxonomyService {
+        return $this->validatableTaxonomyService;
+    }
+
+    /**
+     * @param ValidatableTaxonomyService $validatableTaxonomyService
+     * @return void
+     */
+    public function setValidatableTaxonomyService(ValidatableTaxonomyService $validatableTaxonomyService) {
+        $this->validatableTaxonomyService = $validatableTaxonomyService;
+    }
 
 }
