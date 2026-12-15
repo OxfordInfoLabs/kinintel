@@ -4,6 +4,7 @@
 namespace Kinintel\Objects\Datasource\SQLDatabase;
 
 
+use Exception;
 use Kinikit\Core\DependencyInjection\Container;
 use Kinikit\Core\Exception\DebugException;
 use Kinikit\Core\Logging\Logger;
@@ -11,6 +12,7 @@ use Kinikit\Core\Template\TemplateParser;
 use Kinikit\Core\Util\ObjectArrayUtils;
 use Kinikit\Core\Validation\Validator;
 use Kinikit\Persistence\Database\Connection\DatabaseConnection;
+use Kinikit\Persistence\Database\DDL\InvalidIndexNameException;
 use Kinikit\Persistence\Database\Exception\SQLException;
 use Kinikit\Persistence\Database\Generator\TableDDLGenerator;
 use Kinikit\Persistence\Database\MetaData\TableIndex;
@@ -19,6 +21,7 @@ use Kinikit\Persistence\Database\MetaData\UpdatableTableColumn;
 use Kinintel\Exception\DatasourceNotUpdatableException;
 use Kinintel\Exception\DatasourceUpdateException;
 use Kinintel\Exception\DuplicateEntriesException;
+use Kinintel\Exception\UnsupportedDatasetException;
 use Kinintel\Objects\Dataset\Dataset;
 use Kinintel\Objects\Dataset\Tabular\ArrayTabularDataset;
 use Kinintel\Objects\Dataset\Tabular\SQLResultSetTabularDataset;
@@ -64,7 +67,6 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
      */
     private $transformations = [];
 
-
     /**
      * @var bool
      */
@@ -77,12 +79,10 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
      */
     private $transformationProcessorInstances = [];
 
-
     /**
      * @var DatasourceHookService
      */
     private $datasourceHookService;
-
 
     /**
      * Cached DB connection for efficiency
@@ -91,21 +91,18 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
      */
     private $dbConnection = null;
 
-
     protected TableDDLGenerator $tableDDLGenerator;
     private SQLColumnFieldMapper $sqlColumnFieldMapper;
-
 
     /**
      * @var string[]
      */
     private static $additionalCredentialClasses = [];
 
-
     // Read batch size for reading records for update.
     const READ_BATCH_SIZE = 1000;
 
-    // Update batch size (used to configure batching inserters etfc)
+    // Update batch size (used to configure batching inserters etc)
     const UPDATE_BATCH_SIZE = 50;
 
 
@@ -118,8 +115,15 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
      * @param Validator $validator
      * @param TableDDLGenerator $tableDDLGenerator
      */
-    public function __construct($config, $authenticationCredentials, $updateConfig, $validator = null, $tableDDLGenerator = null, $instanceKey = null,
-                                $instanceTitle = null) {
+    public function __construct(
+        $config,
+        $authenticationCredentials,
+        $updateConfig,
+        $validator = null,
+        $tableDDLGenerator = null,
+        $instanceKey = null,
+        $instanceTitle = null
+    ) {
         parent::__construct($config, $authenticationCredentials, $updateConfig, $validator, $instanceKey, $instanceTitle);
         $this->tableDDLGenerator = $tableDDLGenerator ?? new TableDDLGenerator();
         $this->sqlColumnFieldMapper = new SQLColumnFieldMapper();
@@ -129,7 +133,7 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
     /**
      * Testing set method
      *
-     * @param DatasourceHookService|object $datasourceHookService
+     * @param DatasourceHookService $datasourceHookService
      */
     public function setDatasourceHookService(DatasourceHookService $datasourceHookService): void {
         $this->datasourceHookService = $datasourceHookService;
@@ -215,6 +219,7 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
      * @param Transformation $transformation
      * @param array $parameterValues
      * @param null $pagingTransformation
+     *
      * @return BaseDatasource|void
      */
     public function applyTransformation($transformation, $parameterValues = [], $pagingTransformation = null) {
@@ -261,12 +266,13 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
      * Materialise this dataset using a SQL query
      *
      * @param array $parameterValues
+     *
      * @return SQLResultSetTabularDataset
+     * @throws DebugException
      */
     public function materialiseDataset($parameterValues = []) {
 
         $query = $this->buildQuery($parameterValues);
-
 
         Logger::log($query->getParameters(), 6);
         Logger::log($query->getSQL(), 6);
@@ -278,31 +284,29 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
             $time = microtime(true);
             Logger::log("SQL Database Datasource Error: " . $time);
             Logger::log($e);
-            throw new DebugException("Database Error occured when running query, see logs " . $time, debugMessage: $e->getMessage());
+            throw new DebugException("Database Error occurred when running query, see logs " . $time, debugMessage: $e->getMessage());
         }
 
         $fields = $this->returnFields($parameterValues);
 
         // Return a tabular dataset
-        $result = new SQLResultSetTabularDataset($resultSet, $fields);
-
-        return $result;
-
+        return new SQLResultSetTabularDataset($resultSet, $fields);
     }
 
     /**
      * @param $parameterValues
      * @param bool|Transformation $deriveUpToTransformation If false, we don't derive columns. If true, we derive based on all transformations. If given a transformation, we derive up to the transformation before.
+     *
      * @return Field[]
      */
     public function returnFields($parameterValues, bool|Transformation $deriveUpToTransformation = false): array {
+
         $dbConnection = $this->returnDatabaseConnection();
 
         // Get columns from the datasource config if we are using original columns
         $originalFields = $this->getConfig()->returnEvaluatedColumns($parameterValues);
 
-
-        // If there aren't explicit columns and it's a table based datasource with no column changing transformations
+        // If there aren't explicit columns, and it's a table based datasource with no column changing transformations
         // Generate explicit columns to allow for dataset update.
         if ($this->getConfig()->getSource() == "table" && !$originalFields && ($this->hasOriginalColumns || $deriveUpToTransformation)) {
 
@@ -314,9 +318,7 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
             ));
         }
 
-
         if ($this->hasOriginalColumns || ($deriveUpToTransformation === false)) return $originalFields;
-
 
         $fields = $originalFields;
         foreach ($this->transformations as $transformation) {
@@ -326,11 +328,8 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
             // Only derive until we get to the target transformation
             if ($transformation === $deriveUpToTransformation) break;
 
-
             $fields = $transformation->returnAlteredColumns($fields);
-
         }
-
 
         return $fields;
     }
@@ -343,13 +342,10 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
      * @param string $updateMode
      *
      * @return DatasourceUpdateResult
+     * @throws DuplicateEntriesException|DatasourceUpdateException|DebugException|DatasourceNotUpdatableException|UnsupportedDatasetException
      */
     public function update($dataset, $updateMode = UpdatableDatasource::UPDATE_MODE_ADD) {
 
-
-        /**
-         * @var DatasourceUpdateConfig
-         */
         $updateConfig = $this->getUpdateConfig();
 
         // If no update config throw now.
@@ -358,7 +354,7 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
         }
 
         if (!($dataset instanceof TabularDataset)) {
-            throw new DatasourceUpdateException("SQL Database Datasources can only be updated with Tabular Datasets");
+            throw new DatasourceUpdateException("SQL Database Datasource can only be updated with Tabular Datasets");
         }
 
         /**
@@ -388,10 +384,8 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
         $datasourceDataValidator = new DatasourceDataValidator($columns, $updateConfig->getValidatableTaxonomyService());
 
         do {
-
             // Get all data from the dataset
             $allData = $dataset->nextNDataItems(self::READ_BATCH_SIZE);
-
 
             // Update mapped field data
             $insertDataset = $this->updateMappedFieldData(new ArrayTabularDataset($columns, $allData), $updateMode);
@@ -415,7 +409,6 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
                             $updateColumns = ObjectArrayUtils::getMemberValueArrayForObjects("name", $insertDataset->getColumns());
                     } else {
                         $updateColumns = ObjectArrayUtils::getMemberValueArrayForObjects("name", $insertDataset->getColumns());
-
                     }
                 }
 
@@ -424,7 +417,6 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
                     $batchSize = self::UPDATE_BATCH_SIZE / ceil(sizeof($updateColumns) / 15);
                     $bulkDataManager->setBatchSize($batchSize);
                 }
-
 
                 // Validate the data before insert.
                 $newValidationErrors = $datasourceDataValidator->validateUpdateData($allData, $updateMode, true);
@@ -451,7 +443,7 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
 
                         $changed += sizeof($allData);
 
-                        // Run any hooks using hook service if instance info has been proviced
+                        // Run any hooks using hook service if instance info has been provided
                         if ($this->getInstanceInfo())
                             $this->datasourceHookService->processHooks($this->getInstanceInfo()->getKey(), $updateMode, $allData);
 
@@ -484,21 +476,23 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
             }
         } while (sizeof($allData) == self::READ_BATCH_SIZE);
 
-        return new DatasourceUpdateResult($updateMode == UpdatableDatasource::UPDATE_MODE_ADD ? $changed : 0,
+        return new DatasourceUpdateResult(
+            $updateMode == UpdatableDatasource::UPDATE_MODE_ADD ? $changed : 0,
             $updateMode == UpdatableDatasource::UPDATE_MODE_UPDATE ? $changed : 0,
             $updateMode == UpdatableDatasource::UPDATE_MODE_REPLACE ? $changed : 0,
             $updateMode == UpdatableDatasource::UPDATE_MODE_DELETE ? $changed : 0,
             sizeof($validationErrors), $ignored,
-            sizeof($validationErrors) ? [$updateMode => $validationErrors] : []);
-
-
+            sizeof($validationErrors) ? [$updateMode => $validationErrors] : []
+        );
     }
 
     /**
      * Delete multiple items from this datasource using a filter junction
      *
      * @param FilterJunction $filterJunction
-     * @return null
+     *
+     * @return void
+     * @throws DatasourceUpdateException
      */
     public function filteredDelete($filterJunction) {
 
@@ -526,10 +520,7 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
         if ($whereClause['sql'] ?? null)
             $sql .= " WHERE {$whereClause['sql']}";
 
-
         $databaseConnection->execute($sql, $whereClause["parameters"]);
-
-
     }
 
 
@@ -549,7 +540,7 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
     /**
      * Handle instance delete when a parent datasource instance is deleted.
      *
-     * @return mixed|void
+     * @return void
      */
     public function onInstanceDelete() {
 
@@ -604,17 +595,12 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
                     $pagingTransformation = array_pop($this->transformations);
                     $model = ["limit" => $pagingTransformation->getLimit(), "offset" => $pagingTransformation->getOffset()];
                     $parameterValues = array_merge($parameterValues, $model);
-
                 }
-
             }
 
             $queryString = $templateParser->parseTemplateText($config->getQuery(), $parameterValues);
-
             $query = new SQLQuery("*", "(" . $queryString . ") A");
-
         }
-
 
         // Process each transformation
         foreach ($this->transformations as $transformation) {
@@ -624,9 +610,7 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
             $query = $processor->updateQuery($transformation, $query, $parameterValues, $this);
         }
 
-
         return $query;
-
     }
 
 
@@ -638,7 +622,8 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
      */
     private function getTransformationProcessor($key) {
         if (!isset($this->transformationProcessorInstances[$key])) {
-            $this->transformationProcessorInstances[$key] = Container::instance()->getInterfaceImplementation(SQLTransformationProcessor::class, $key);
+            $this->transformationProcessorInstances[$key] = Container::instance()
+                ->getInterfaceImplementation(SQLTransformationProcessor::class, $key);
         }
         return $this->transformationProcessorInstances[$key] ?? null;
     }
@@ -647,6 +632,7 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
     /**
      * Update fields (opportunity for datasource to perform any required modifications)
      *
+     * @throws DatasourceUpdateException|InvalidIndexNameException
      */
     protected function updateFields($fields) {
 
@@ -690,15 +676,11 @@ class SQLDatabaseDatasource extends BaseUpdatableDatasource {
         try {
             $previousMetaData = $this->dbConnection->getTableMetaData($this->getConfig()->getTableName());
             $sql = $this->tableDDLGenerator->generateTableModifySQL($previousMetaData, $newMetaData, $databaseConnection);
-        } catch (\Exception $e) {
+        } catch (Exception) {
             $sql = $this->tableDDLGenerator->generateTableCreateSQL($newMetaData, $databaseConnection);
         }
 
-
         if (trim($sql ?? ""))
             $databaseConnection->executeScript($sql);
-
     }
-
-
 }
