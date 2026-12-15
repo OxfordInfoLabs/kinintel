@@ -66,7 +66,7 @@ class SQLDatabaseDatasourceTest extends TestCase {
      * @var MockObject
      */
     private $validator;
-    
+
     /**
      * @var MockObject
      */
@@ -143,7 +143,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
 
         $this->assertEquals(new SQLResultSetTabularDataset($resultSet, $expectedColumns), $dataSet);
     }
-
 
     /**
      * @throws DebugException
@@ -230,7 +229,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
         );
     }
 
-
     /**
      * @throws DebugException
      */
@@ -259,7 +257,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
 
         $this->assertEquals(new SQLResultSetTabularDataset($resultSet), $dataSet);
     }
-
 
     /**
      * @throws DebugException
@@ -318,7 +315,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
         );
     }
 
-
     /**
      * @throws DebugException
      */
@@ -349,7 +345,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
 
         $this->assertEquals(new SQLResultSetTabularDataset($resultSet), $dataSet);
     }
-
 
     /**
      * @throws DebugException
@@ -438,7 +433,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
 
         $this->assertEquals(new SQLResultSetTabularDataset($resultSet), $dataSet);
     }
-
 
     /**
      * @throws DebugException
@@ -1051,7 +1045,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
         $this->assertTrue($this->databaseConnection->methodWasCalled("execute", ["DELETE FROM test_data", []]));
     }
 
-
     public function testWhenManagingTableStructureOnInstanceSaveCreatesTableAccordingToConfiguredFieldsIfNoneExists() {
 
         $ddlGenerator = MockObjectProvider::instance()->getMockInstance(TableDDLGenerator::class);
@@ -1103,7 +1096,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
             "NEW TABLE CREATE"
         ]));
     }
-
 
     public function testWhenManagingTableStructureOnInstanceSaveModifiesTableAccordingToPassedFieldsIfTableAlreadyExists() {
 
@@ -1180,7 +1172,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
         ]));
     }
 
-
     public function testWhenManagingTableStructureIDTypeFieldsAreMappedToAutoIncrementPrimaryKeyFieldAndNegateAnyPrimaryKeyFields() {
 
         $ddlGenerator = MockObjectProvider::instance()->getMockInstance(TableDDLGenerator::class);
@@ -1255,7 +1246,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
         ]));
     }
 
-
     public function testWhenManagingTableStructureOnInstanceSaveIndexesAreCreatedAsPartOfCreateTableForNewOne() {
 
         $ddlGenerator = MockObjectProvider::instance()->getMockInstance(TableDDLGenerator::class);
@@ -1314,7 +1304,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
             "NEW TABLE CREATE"
         ]));
     }
-
 
     /**
      * @throws InvalidIndexNameException
@@ -1444,7 +1433,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
         ]));
     }
 
-
     public function testOnInstanceDeleteTableIsDeletedIfManageTableStructureSupplied() {
 
         $ddlGenerator = MockObjectProvider::instance()->getMockInstance(TableDDLGenerator::class);
@@ -1505,5 +1493,4 @@ class SQLDatabaseDatasourceTest extends TestCase {
             $datasource->getSupportedCredentialClasses()
         );
     }
-
 }
