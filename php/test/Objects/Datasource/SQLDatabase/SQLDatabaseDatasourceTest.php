@@ -101,7 +101,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
      */
     public function testCanMaterialiseDataSetForUntransformedTableDatasource() {
 
-
         $sqlDatabaseDatasource = new SQLDatabaseDatasource(
             new SQLDatabaseDatasourceConfig(
                 SQLDatabaseDatasourceConfig::SOURCE_TABLE,
@@ -149,7 +148,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
      */
     public function testParameterisedTableNameIsEvaluatedCorrectlyOnMaterialise() {
 
-
         $sqlDatabaseDatasource = new SQLDatabaseDatasource(
             new SQLDatabaseDatasourceConfig(
                 SQLDatabaseDatasourceConfig::SOURCE_TABLE,
@@ -189,7 +187,7 @@ class SQLDatabaseDatasourceTest extends TestCase {
 
         $dataSet = $sqlDatabaseDatasource->materialiseDataset(["testParam" => "BINGO_BONGO"]);
 
-        $this->assertEquals(new SQLResultSetTabularDataset($resultSet, $expectedColumns, true), $dataSet);
+        $this->assertEquals(new SQLResultSetTabularDataset($resultSet, $expectedColumns), $dataSet);
     }
 
     /**
@@ -233,7 +231,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
      * @throws DebugException
      */
     public function testCanMaterialiseDataSetForUntransformedQueryDatasource() {
-
 
         $sqlDatabaseDatasource = new SQLDatabaseDatasource(
             new SQLDatabaseDatasourceConfig(
@@ -319,7 +316,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
      * @throws DebugException
      */
     public function testAnyPassedParametersAreAppliedExplicitlyToTheQueryInAQueryBasedDatasource() {
-
 
         $sqlDatabaseDatasource = new SQLDatabaseDatasource(
             new SQLDatabaseDatasourceConfig(
@@ -537,6 +533,9 @@ class SQLDatabaseDatasourceTest extends TestCase {
         $this->assertEquals(new SQLResultSetTabularDataset($resultSet), $dataSet);
     }
 
+    /**
+     * @throws UnsupportedDatasetException
+     */
     public function testUpdateExceptionThrownIfAttemptToUpdateUpdatableDatasourceWithNoUpdateConfig() {
 
         $sqlDatabaseDatasource = new SQLDatabaseDatasource(
@@ -561,6 +560,9 @@ class SQLDatabaseDatasourceTest extends TestCase {
         }
     }
 
+    /**
+     * @throws UnsupportedDatasetException
+     */
     public function testUpdateExceptionThrownIfAttemptToUpdateDatasourceWithQuery() {
 
         $sqlDatabaseDatasource = new SQLDatabaseDatasource(
@@ -586,8 +588,10 @@ class SQLDatabaseDatasourceTest extends TestCase {
         }
     }
 
+    /**
+     * @throws UnsupportedDatasetException
+     */
     public function testUpdateExceptionThrownIfAttemptToUpdateWithNoneTabularDataset() {
-
 
         $sqlDatabaseDatasource = new SQLDatabaseDatasource(
             new SQLDatabaseDatasourceConfig(
@@ -764,7 +768,6 @@ class SQLDatabaseDatasourceTest extends TestCase {
      */
     public function testValidationErrorsReturnedForRowsWhichFailValidationForDeleteWithBadParametersOrInsufficientPrimaryKey() {
 
-
         $sqlDatabaseDatasource = new SQLDatabaseDatasource(
             new SQLDatabaseDatasourceConfig(
                 SQLDatabaseDatasourceConfig::SOURCE_TABLE,
@@ -930,6 +933,9 @@ class SQLDatabaseDatasourceTest extends TestCase {
         ));
     }
 
+    /**
+     * @throws DuplicateEntriesException|DatasourceNotUpdatableException|DatasourceUpdateException|DebugException|UnsupportedDatasetException
+     */
     public function testAllDataReplacedCorrectlyUsingBulkDataManagerWhenSuppliedAsSuch() {
 
         $sqlDatabaseDatasource = new SQLDatabaseDatasource(
@@ -1246,6 +1252,9 @@ class SQLDatabaseDatasourceTest extends TestCase {
         ]));
     }
 
+    /**
+     * @throws InvalidIndexNameException
+     */
     public function testWhenManagingTableStructureOnInstanceSaveIndexesAreCreatedAsPartOfCreateTableForNewOne() {
 
         $ddlGenerator = MockObjectProvider::instance()->getMockInstance(TableDDLGenerator::class);

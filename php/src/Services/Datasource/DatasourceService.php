@@ -3,18 +3,21 @@
 
 namespace Kinintel\Services\Datasource;
 
+use Kiniauth\Exception\Security\MissingScopeObjectIdForPrivilegeException;
+use Kiniauth\Exception\Security\NonExistentPrivilegeException;
 use Kiniauth\Objects\Account\Account;
 use Kiniauth\Objects\Security\Role;
 use Kiniauth\Services\Security\SecurityService;
 use Kinikit\Core\DependencyInjection\Container;
 use Kinikit\Core\Exception\AccessDeniedException;
-use Kinikit\Core\Logging\Logger;
 use Kinikit\Core\Template\ValueFunction\ValueFunctionEvaluator;
 use Kinikit\Core\Validation\FieldValidationError;
 use Kinikit\Core\Validation\ValidationException;
 use Kinikit\Persistence\ORM\Exception\ObjectNotFoundException;
 use Kinintel\Exception\DatasourceNotUpdatableException;
 use Kinintel\Exception\InvalidParametersException;
+use Kinintel\Exception\InvalidTransformationConfigException;
+use Kinintel\Exception\UnsupportedDatasetException;
 use Kinintel\Exception\UnsupportedDatasourceTransformationException;
 use Kinintel\Objects\Dataset\Dataset;
 use Kinintel\Objects\Dataset\Tabular\ArrayTabularDataset;
@@ -22,7 +25,6 @@ use Kinintel\Objects\Datasource\Datasource;
 use Kinintel\Objects\Datasource\DatasourceInstance;
 use Kinintel\Objects\Datasource\DefaultDatasource;
 use Kinintel\Objects\Datasource\UpdatableDatasource;
-use Kinintel\Objects\Hook\DatasourceHookInstance;
 use Kinintel\Services\DataProcessor\DataProcessorService;
 use Kinintel\Services\Dataset\DatasetService;
 use Kinintel\Services\Hook\DatasourceHookService;
@@ -65,7 +67,14 @@ class DatasourceService {
      * @param array $includedTypes
      * @param string $projectKey
      */
-    public function filterDatasourceInstances($filterString = "", $limit = 10, $offset = 0, $includedTypes = [], $projectKey = null, $accountId = Account::LOGGED_IN_ACCOUNT) {
+    public function filterDatasourceInstances(
+        $filterString = "",
+        $limit = 10,
+        $offset = 0,
+        $includedTypes = [],
+        $projectKey = null,
+        $accountId = Account::LOGGED_IN_ACCOUNT
+    ) {
         return $this->datasourceDAO->filterDatasourceInstances($filterString, $limit, $offset, $includedTypes, $projectKey, $accountId);
     }
 
@@ -74,7 +83,9 @@ class DatasourceService {
      * Get a datasource instance by key
      *
      * @param $key
+     *
      * @return DatasourceInstance
+     * @throws ObjectNotFoundException
      */
     public function getDataSourceInstanceByKey($key) {
         return $this->datasourceDAO->getDataSourceInstanceByKey($key);
@@ -85,7 +96,10 @@ class DatasourceService {
      * Get a datasource instance by key
      *
      * @param $importKey
+     * @param $accountId
+     *
      * @return DatasourceInstance
+     * @throws ObjectNotFoundException
      */
     public function getDataSourceInstanceByImportKey($importKey, $accountId = Account::LOGGED_IN_ACCOUNT) {
         return $this->datasourceDAO->getDatasourceInstanceByImportKey($importKey, $accountId);
@@ -112,6 +126,7 @@ class DatasourceService {
      * datasources.
      *
      * @param $datasourceKey
+     *
      * @return DatasetTree|null
      */
     public function getDatasetTreeForDatasourceKey($datasourceKey) {
@@ -144,7 +159,6 @@ class DatasourceService {
         }
 
         return null;
-
     }
 
 
@@ -152,6 +166,7 @@ class DatasourceService {
      * Save a datasource instance
      *
      * @param DatasourceInstance $dataSourceInstance
+     *
      * @return DatasourceInstance
      */
     public function saveDataSourceInstance($dataSourceInstance) {
@@ -185,10 +200,7 @@ class DatasourceService {
         $datasourceInstance = $this->datasourceDAO->getDataSourceInstanceByKey($datasourceInstanceKey);
 
         // Grab parameters from top level data source instance
-        $parameters = $datasourceInstance->getParameters();
-
-        return $parameters;
-
+        return $datasourceInstance->getParameters();
     }
 
 
@@ -197,19 +209,33 @@ class DatasourceService {
      * passed transformations
      *
      * @param string $datasourceInstanceKey
-     * @param mixed[] $parameterValues
+     * @param array $parameterValues
      * @param TransformationInstance[] $transformations
+     * @param null $offset
+     * @param null $limit
      *
      * @return Dataset
+     * @throws InvalidParametersException|ObjectNotFoundException|UnsupportedDatasourceTransformationException|ValidationException
      */
-    public function getEvaluatedDataSourceByInstanceKey($datasourceInstanceKey, $parameterValues = [], $transformations = [], $offset = null, $limit = null) {
+    public function getEvaluatedDataSourceByInstanceKey(
+        $datasourceInstanceKey,
+        $parameterValues = [],
+        $transformations = [],
+        $offset = null,
+        $limit = null
+    ) {
 
         /** @var Datasource $datasource */
-        list($datasource, $parameterValues) = $this->getTransformedDataSourceByInstanceKey($datasourceInstanceKey, $transformations, $parameterValues, $offset, $limit);
+        list($datasource, $parameterValues) = $this->getTransformedDataSourceByInstanceKey(
+            $datasourceInstanceKey,
+            $transformations,
+            $parameterValues,
+            $offset,
+            $limit
+        );
 
         // Return the evaluated data source
         return $datasource->materialise($parameterValues ?? []);
-
     }
 
 
@@ -218,10 +244,13 @@ class DatasourceService {
      * passed transformations
      *
      * @param DatasourceInstance $datasourceInstance
-     * @param mixed[] $parameterValues
-     * @param TransformationInstance[] $additionalTransformations
+     * @param array $parameterValues
+     * @param array $transformations
+     * @param null $offset
+     * @param null $limit
      *
      * @return Dataset
+     * @throws InvalidParametersException|UnsupportedDatasourceTransformationException|ValidationException
      */
     public function getEvaluatedDataSource($datasourceInstance, $parameterValues = [], $transformations = [], $offset = null, $limit = null) {
 
@@ -229,7 +258,6 @@ class DatasourceService {
 
         // Return the evaluated data source
         return $datasource->materialise($parameterValues ?? []);
-
     }
 
 
@@ -239,12 +267,11 @@ class DatasourceService {
      * @param $datasourceInstanceKey
      * @param $transformations
      * @param mixed $parameterValues
+     * @param null $offset
+     * @param null $limit
      *
-     * @return [Datasource, array]
-     * @throws InvalidParametersException
-     * @throws ObjectNotFoundException
-     * @throws UnsupportedDatasourceTransformationException
-     * @throws ValidationException
+     * @return array[] [Datasource, array]
+     * @throws InvalidParametersException|ObjectNotFoundException|UnsupportedDatasourceTransformationException|ValidationException
      */
     public function getTransformedDataSourceByInstanceKey($datasourceInstanceKey, $transformations, $parameterValues, $offset = null, $limit = null) {
 
@@ -261,20 +288,21 @@ class DatasourceService {
      *
      * @param DatasourceInstance $datasourceInstance
      * @param TransformationInstance[] $transformations
-     * @param mixed[] $parameterValues
-     * @param integer $offset
-     * @param integer $limit
-     * @return []
+     * @param array $parameterValues
+     * @param null $offset
+     * @param null $limit
+     *
+     * @return array []
+     *
+     * @throws InvalidParametersException|UnsupportedDatasourceTransformationException|ValidationException
      */
     public function getTransformedDataSource($datasourceInstance, $transformations, $parameterValues, $offset = null, $limit = null) {
 
         // Validate parameters first up
         $this->validateParameters($datasourceInstance, $transformations, $parameterValues);
 
-
         // Grab the data source for this instance
         $datasource = $datasourceInstance->returnDataSource();
-
 
         // Apply transformations
         $datasource = $this->applyTransformationsToDatasource($datasource, $transformations ?? [], $parameterValues, $offset, $limit);
@@ -290,6 +318,7 @@ class DatasourceService {
      * @param $proposedImportKey
      *
      * @return boolean
+     * @throws ObjectNotFoundException
      */
     public function importKeyAvailableForDatasourceInstance($datasourceInstanceKey, $proposedImportKey) {
         $instance = $this->datasourceDAO->getDataSourceInstanceByKey($datasourceInstanceKey);
@@ -303,8 +332,11 @@ class DatasourceService {
      *
      * @param string $datasourceInstanceKey
      * @param DatasourceUpdate $datasourceUpdate
+     * @param bool $allowInsecure
      *
      * @return DatasourceUpdateResult
+     * @throws AccessDeniedException|DatasourceNotUpdatableException|MissingScopeObjectIdForPrivilegeException
+     * @throws NonExistentPrivilegeException|ObjectNotFoundException|ValidationException|UnsupportedDatasetException
      */
     public function updateDatasourceInstanceByKey($datasourceInstanceKey, $datasourceUpdate, $allowInsecure = false) {
 
@@ -320,10 +352,11 @@ class DatasourceService {
      *
      * @param string $importKey
      * @param DatasourceUpdate $datasourceUpdate
-     * @param string $projectKey
-     * @param int $accountId
+     * @param string $accountId
      *
      * @return DatasourceUpdateResult
+     * @throws AccessDeniedException|DatasourceNotUpdatableException|MissingScopeObjectIdForPrivilegeException
+     * @throws NonExistentPrivilegeException|ObjectNotFoundException|ValidationException|UnsupportedDatasetException
      */
     public function updateDatasourceInstanceByImportKey($importKey, $datasourceUpdate, $accountId = Account::LOGGED_IN_ACCOUNT) {
 
@@ -338,6 +371,8 @@ class DatasourceService {
      *
      * @param string $datasourceInstanceKey
      * @param FilterJunction $filterJunction
+     * @throws AccessDeniedException|DatasourceNotUpdatableException|MissingScopeObjectIdForPrivilegeException
+     * @throws NonExistentPrivilegeException|ObjectNotFoundException|ValidationException
      */
     public function filteredDeleteFromDatasourceInstanceByKey($datasourceInstanceKey, $filterJunction) {
 
@@ -351,8 +386,12 @@ class DatasourceService {
     /**
      * Delete from Datasource Instance by key using a filter junction to determine records to delete
      *
-     * @param string $datasourceInstanceKey
+     * @param $importKey
      * @param FilterJunction $filterJunction
+     * @param string $accountId
+     *
+     * @throws AccessDeniedException|DatasourceNotUpdatableException|MissingScopeObjectIdForPrivilegeException
+     * @throws NonExistentPrivilegeException|ObjectNotFoundException|ValidationException
      */
     public function filteredDeleteFromDatasourceInstanceByImportKey($importKey, $filterJunction, $accountId = Account::LOGGED_IN_ACCOUNT) {
 
@@ -372,8 +411,8 @@ class DatasourceService {
      *
      * @return DatasourceUpdateResult
      *
-     * @throws DatasourceNotUpdatableException
-     * @throws ObjectNotFoundException
+     * @throws AccessDeniedException|DatasourceNotUpdatableException|MissingScopeObjectIdForPrivilegeException
+     * @throws NonExistentPrivilegeException|ObjectNotFoundException|ValidationException|UnsupportedDatasetException
      */
     private function updateDatasourceInstance($datasourceInstance, $datasourceUpdate, $allowInsecure = false) {
 
@@ -405,11 +444,8 @@ class DatasourceService {
                     $config->setIndexes($datasourceUpdate->getIndexes());
                     $datasourceInstance->setConfig($config);
                 }
-
             }
-
             $this->saveDataSourceInstance($datasourceInstance);
-
         }
 
         $result = null;
@@ -456,20 +492,16 @@ class DatasourceService {
         }
 
         return $result;
-
     }
 
 
     /**
      * @param $allowInsecure
      * @param DatasourceInstance $datasourceInstance
+     *
      * @return array
-     * @throws AccessDeniedException
-     * @throws DatasourceNotUpdatableException
-     * @throws ObjectNotFoundException
-     * @throws ValidationException
-     * @throws \Kiniauth\Exception\Security\MissingScopeObjectIdForPrivilegeException
-     * @throws \Kiniauth\Exception\Security\NonExistentPrivilegeException
+     * @throws AccessDeniedException|DatasourceNotUpdatableException|ObjectNotFoundException
+     * @throws ValidationException|MissingScopeObjectIdForPrivilegeException|NonExistentPrivilegeException
      */
     private function getDatasourceFromInstance(DatasourceInstance $datasourceInstance, $allowInsecure = false) {
         if (!$allowInsecure && ($datasourceInstance->getAccountId() == null && !$this->securityService->isSuperUserLoggedIn())) {
@@ -503,6 +535,8 @@ class DatasourceService {
      *
      * @param Datasource $datasource
      * @param TransformationInstance[] $transformationInstances
+     *
+     * @throws UnsupportedDatasourceTransformationException|InvalidTransformationConfigException
      */
     private function applyTransformationsToDatasource($datasource, $transformationInstances, $parameterValues, $offset = null, $limit = null) {
 
@@ -540,7 +574,6 @@ class DatasourceService {
                 else
                     throw new UnsupportedDatasourceTransformationException($datasource, $transformation);
             }
-
         }
 
         // If no paging marker found and paging is supported as a transformation apply offset and limit
@@ -568,7 +601,8 @@ class DatasourceService {
      * @param DatasourceInstance $datasourceInstance
      * @param TransformationInstance[] $transformationInstances
      *
-     * @param mixed[] $parameterValues
+     * @param array $parameterValues
+     * @throws InvalidParametersException
      */
     private function validateParameters($datasourceInstance, $transformationInstances, &$parameterValues) {
 
@@ -576,7 +610,6 @@ class DatasourceService {
 
         // Grab parameters from data source instance
         $parameters = $datasourceInstance->getParameters() ?? [];
-
 
         // Check that the parameters are supplied and of required type
         foreach ($parameters as $parameter) {
@@ -613,10 +646,6 @@ class DatasourceService {
         if ($account)
             $parameterValues["ACCOUNT_ID"] = $account->getAccountId();
 
-
         return $parameterValues;
-
     }
-
-
 }

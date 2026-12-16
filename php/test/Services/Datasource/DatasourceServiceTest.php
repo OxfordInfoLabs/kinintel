@@ -1,8 +1,10 @@
 <?php
 
 
-namespace Kinintel\Services\Datasource;
+namespace Kinintel\Test\Services\Datasource;
 
+use Kiniauth\Exception\Security\MissingScopeObjectIdForPrivilegeException;
+use Kiniauth\Exception\Security\NonExistentPrivilegeException;
 use Kiniauth\Objects\Account\Account;
 use Kiniauth\Objects\Security\Role;
 use Kiniauth\Services\Security\SecurityService;
@@ -12,10 +14,11 @@ use Kinikit\Core\Exception\AccessDeniedException;
 use Kinikit\Core\Template\ValueFunction\ValueFunctionEvaluator;
 use Kinikit\Core\Testing\MockObject;
 use Kinikit\Core\Testing\MockObjectProvider;
+use Kinikit\Core\Validation\ValidationException;
 use Kinikit\Persistence\ORM\Exception\ObjectNotFoundException;
 use Kinintel\Exception\DatasourceNotUpdatableException;
 use Kinintel\Exception\InvalidParametersException;
-use Kinintel\Exception\MissingDatasourceUpdaterException;
+use Kinintel\Exception\UnsupportedDatasetException;
 use Kinintel\Exception\UnsupportedDatasourceTransformationException;
 use Kinintel\Objects\DataProcessor\DataProcessorInstance;
 use Kinintel\Objects\Dataset\Dataset;
@@ -26,14 +29,12 @@ use Kinintel\Objects\Datasource\BaseDatasource;
 use Kinintel\Objects\Datasource\BaseUpdatableDatasource;
 use Kinintel\Objects\Datasource\Datasource;
 use Kinintel\Objects\Datasource\DatasourceInstance;
-use Kinintel\Objects\Datasource\DatasourceUpdater;
 use Kinintel\Objects\Datasource\DefaultDatasource;
 use Kinintel\Objects\Datasource\SQLDatabase\SQLDatabaseDatasource;
 use Kinintel\Objects\Datasource\UpdatableDatasource;
-use Kinintel\Objects\Datasource\UpdatableTabularDatasource;
-use Kinintel\Objects\Hook\DatasourceHookInstance;
 use Kinintel\Services\DataProcessor\DataProcessorService;
-use Kinintel\Services\Dataset\DatasetService;
+use Kinintel\Services\Datasource\DatasourceDAO;
+use Kinintel\Services\Datasource\DatasourceService;
 use Kinintel\Services\Hook\DatasourceHookService;
 use Kinintel\Test\ValueObjects\Transformation\AnotherTestTransformation;
 use Kinintel\TestBase;
@@ -48,12 +49,10 @@ use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdate;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateResult;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateResultItemValidationErrors;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateWithStructure;
-use Kinintel\ValueObjects\Datasource\WebService\JSONWebServiceDataSourceConfig;
 use Kinintel\ValueObjects\Parameter\Parameter;
 use Kinintel\ValueObjects\Transformation\Filter\Filter;
 use Kinintel\ValueObjects\Transformation\Filter\FilterJunction;
 use Kinintel\ValueObjects\Transformation\Filter\FilterTransformation;
-use Kinintel\ValueObjects\Transformation\Join\JoinTransformation;
 use Kinintel\ValueObjects\Transformation\Paging\PagingTransformation;
 use Kinintel\ValueObjects\Transformation\TestTransformation;
 use Kinintel\ValueObjects\Transformation\Transformation;
@@ -84,11 +83,6 @@ class DatasourceServiceTest extends TestBase {
     /**
      * @var MockObject
      */
-    private $valueFunctionEvaluator;
-
-    /**
-     * @var MockObject
-     */
     private $datasourceHookService;
 
     /**
@@ -97,11 +91,15 @@ class DatasourceServiceTest extends TestBase {
     public function setUp(): void {
         $this->datasourceDAO = MockObjectProvider::instance()->getMockInstance(DatasourceDAO::class);
         $this->securityService = MockObjectProvider::instance()->getMockInstance(SecurityService::class);
-        $this->valueFunctionEvaluator = MockObjectProvider::instance()->getMockInstance(ValueFunctionEvaluator::class);
+        $valueFunctionEvaluator = MockObjectProvider::instance()->getMockInstance(ValueFunctionEvaluator::class);
         $this->datasourceHookService = MockObjectProvider::instance()->getMockInstance(DatasourceHookService::class);
-        $this->dataSourceService = new DatasourceService($this->datasourceDAO, $this->securityService, $this->valueFunctionEvaluator,
-            Container::instance()->get(DataProcessorService::class), $this->datasourceHookService);
-
+        $this->dataSourceService = new DatasourceService(
+            $this->datasourceDAO,
+            $this->securityService,
+            $valueFunctionEvaluator,
+            Container::instance()->get(DataProcessorService::class),
+            $this->datasourceHookService
+        );
     }
 
 
@@ -119,12 +117,9 @@ class DatasourceServiceTest extends TestBase {
         $this->assertTrue($this->datasourceDAO->methodWasCalled("saveDataSourceInstance", [
             $dataSourceInstance
         ]));
-
-
     }
 
     public function testOnRemoveOfDatasourceInstanceDAOIsCalled() {
-
 
         $this->dataSourceService->removeDatasourceInstance("twinkle");
 
@@ -132,11 +127,11 @@ class DatasourceServiceTest extends TestBase {
         $this->assertTrue($this->datasourceDAO->methodWasCalled("removeDatasourceInstance", [
             "twinkle"
         ]));
-
-
     }
 
-
+    /**
+     * @throws ObjectNotFoundException
+     */
     public function testDatasourceInstanceParametersReturnedInCallToGetEvaluatedParameters() {
 
         // Program expected return values
@@ -159,11 +154,11 @@ class DatasourceServiceTest extends TestBase {
             new Parameter("param1", "Parameter 1"),
             new Parameter("param2", "Parameter 2")
         ], $params);
-
-
     }
 
-
+    /**
+     * @throws ValidationException|ObjectNotFoundException|InvalidParametersException|UnsupportedDatasourceTransformationException
+     */
     public function testDataSourceReturnedIfDataSetWithNoTransformationsPassedToEvaluateFunction() {
 
 
@@ -180,13 +175,12 @@ class DatasourceServiceTest extends TestBase {
         ]);
 
         $this->assertEquals($dataSet, $this->dataSourceService->getEvaluatedDataSourceByInstanceKey("test"));
-
-
     }
 
-
+    /**
+     * @throws ValidationException|ObjectNotFoundException|InvalidParametersException|UnsupportedDatasourceTransformationException
+     */
     public function testTransformationsAppliedInSequenceForSupportedTransformations() {
-
 
         // Program expected return values
         $dataSourceInstance = MockObjectProvider::instance()->getMockInstance(DatasourceInstance::class);
@@ -251,13 +245,22 @@ class DatasourceServiceTest extends TestBase {
         $transformed3->returnValue("materialise", $dataSet);
 
 
-        $this->assertEquals($dataSet, $this->dataSourceService->getEvaluatedDataSourceByInstanceKey("test", ["test" => 1], [$transformationInstance1, $transformationInstance2, $transformationInstance3], 0, 20));
-
-
+        $this->assertEquals(
+            $dataSet,
+            $this->dataSourceService->getEvaluatedDataSourceByInstanceKey(
+                "test",
+                ["test" => 1],
+                [$transformationInstance1, $transformationInstance2, $transformationInstance3],
+                0,
+                20
+            )
+        );
     }
 
+    /**
+     * @throws ValidationException|ObjectNotFoundException|InvalidParametersException|UnsupportedDatasourceTransformationException
+     */
     public function testTransformationsSuppressedIfInclusionCriteriaSuppliedAndNotMet() {
-
 
         // Program expected return values
         $dataSourceInstance = MockObjectProvider::instance()->getMockInstance(DatasourceInstance::class);
@@ -318,14 +321,22 @@ class DatasourceServiceTest extends TestBase {
         $transformed3->returnValue("materialise", $dataSet);
 
 
-        $this->assertEquals($dataSet, $this->dataSourceService->getEvaluatedDataSourceByInstanceKey("test", ["test" => 1], [$transformationInstance1, $transformationInstance2, $transformationInstance3], 0, 20));
-
-
+        $this->assertEquals(
+            $dataSet,
+            $this->dataSourceService->getEvaluatedDataSourceByInstanceKey(
+                "test",
+                ["test" => 1],
+                [$transformationInstance1, $transformationInstance2, $transformationInstance3],
+                0,
+                20
+            )
+        );
     }
 
-
+    /**
+     * @throws ValidationException|ObjectNotFoundException|UnsupportedDatasourceTransformationException
+     */
     public function testExceptionRaisedIfMissingParametersForDatasourceInstance() {
-
 
         // Program expected return values
         $dataSourceInstance = MockObjectProvider::instance()->getMockInstance(DatasourceInstance::class);
@@ -343,13 +354,15 @@ class DatasourceServiceTest extends TestBase {
         try {
             $this->dataSourceService->getEvaluatedDataSourceByInstanceKey("test");
             $this->fail("Should have thrown here");
-        } catch (InvalidParametersException $e) {
+        } catch (InvalidParametersException) {
             $this->assertTrue(true);
         }
     }
 
+    /**
+     * @throws ValidationException|ObjectNotFoundException|UnsupportedDatasourceTransformationException
+     */
     public function testExceptionRaisedIfParameterValueOfWrongTypeSuppliedForDatasourceInstance() {
-
 
         // Program expected return values
         $dataSourceInstance = MockObjectProvider::instance()->getMockInstance(DatasourceInstance::class);
@@ -367,14 +380,15 @@ class DatasourceServiceTest extends TestBase {
         try {
             $this->dataSourceService->getEvaluatedDataSourceByInstanceKey("test", ["param1" => "My Bad Type"]);
             $this->fail("Should have thrown here");
-        } catch (InvalidParametersException $e) {
+        } catch (InvalidParametersException) {
             $this->assertTrue(true);
         }
     }
 
-
+    /**
+     * @throws ValidationException|ObjectNotFoundException|InvalidParametersException|UnsupportedDatasourceTransformationException
+     */
     public function testDatasourceInstanceEvaluatedCorrectlyIfDefaultValueSuppliedForParameter() {
-
 
         // Program expected return values
         $dataSourceInstance = MockObjectProvider::instance()->getMockInstance(DatasourceInstance::class);
@@ -394,10 +408,11 @@ class DatasourceServiceTest extends TestBase {
 
 
         $this->assertEquals($dataSet, $this->dataSourceService->getEvaluatedDataSourceByInstanceKey("test"));
-
     }
 
-
+    /**
+     * @throws ValidationException|ObjectNotFoundException|InvalidParametersException|UnsupportedDatasourceTransformationException
+     */
     public function testAccountIdParameterCorrectlyAddedIfLoggedInAccount() {
 
         $this->securityService->returnValue("getLoggedInSecurableAndAccount", [
@@ -425,13 +440,12 @@ class DatasourceServiceTest extends TestBase {
 
 
         $this->assertEquals($dataSet, $this->dataSourceService->getEvaluatedDataSourceByInstanceKey("test"));
-
-
     }
 
-
+    /**
+     * @throws ValidationException|ObjectNotFoundException|InvalidParametersException|UnsupportedDatasourceTransformationException
+     */
     public function testParameterValuesSuppliedToApplyTransformationOnEvaluate() {
-
 
         // Program expected return values
         $dataSourceInstance = MockObjectProvider::instance()->getMockInstance(DatasourceInstance::class);
@@ -468,12 +482,21 @@ class DatasourceServiceTest extends TestBase {
         $transformed1->returnValue("materialise", $dataSet);
 
 
-        $this->assertEquals($dataSet, $this->dataSourceService->getEvaluatedDataSourceByInstanceKey("test", ["param1" => "Joe", "param2" => "Bloggs"], [$transformationInstance1], 10, 10));
-
-
+        $this->assertEquals(
+            $dataSet,
+            $this->dataSourceService->getEvaluatedDataSourceByInstanceKey(
+                "test",
+                ["param1" => "Joe", "param2" => "Bloggs"],
+                [$transformationInstance1],
+                10,
+                10
+            )
+        );
     }
 
-
+    /**
+     * @throws ValidationException|ObjectNotFoundException|InvalidParametersException|UnsupportedDatasourceTransformationException
+     */
     public function testPagingTransformationAddedUsingOffsetAndLimitParamsIfNoPagingMarkerTransformationPresentAndPagingTransformationSupportedByTerminatingDatasource() {
 
         // Program expected return values
@@ -522,12 +545,21 @@ class DatasourceServiceTest extends TestBase {
         $transformed2->returnValue("materialise", $pagedDataSet);
 
 
-        $this->assertSame($pagedDataSet, $this->dataSourceService->getEvaluatedDataSourceByInstanceKey("test", [], [$transformationInstance1], 15, 50));
-
-
+        $this->assertSame(
+            $pagedDataSet,
+            $this->dataSourceService->getEvaluatedDataSourceByInstanceKey(
+                "test",
+                [],
+                [$transformationInstance1],
+                15,
+                50
+            )
+        );
     }
 
-
+    /**
+     * @throws ValidationException|InvalidParametersException|UnsupportedDatasourceTransformationException
+     */
     public function testDefaultDatasourceReturnedIfUnsupportedTransformationSuppliedAsPartOfDatasetOrAdditionalTransformations() {
 
         // Program expected return values
@@ -543,22 +575,19 @@ class DatasourceServiceTest extends TestBase {
         $transformationInstance1 = MockObjectProvider::instance()->getMockInstance(TransformationInstance::class);
         $transformationInstance1->returnValue("returnTransformation", $transformation1);
 
-        $dataSourceInstance->returnValue("returnDataSource", $dataSource);
-        $this->datasourceDAO->returnValue("getDataSourceInstanceByKey", $dataSourceInstance, [
-            "test"
-        ]);
-
-
         $expected = new DefaultDatasource($dataSource);
         $expected->applyTransformation($transformation1);
 
-//        $this->assertEquals($expected, $this->dataSourceService->getEvaluatedDataSource("test", [], [$transformationInstance1]));
+        $dataSourceInstance->returnValue("returnDataSource", $dataSource);
 
-        $this->assertTrue(true);
+        $dataSource->returnValue("materialise", $expected, [array()]);
 
+        $this->assertEquals($expected, $this->dataSourceService->getEvaluatedDataSource($dataSourceInstance, [], [$transformationInstance1]));
     }
 
-
+    /**
+     * @throws ValidationException|InvalidParametersException|ObjectNotFoundException
+     */
     public function testExceptionRaisedIfDefaultDatasourceCannotHandleUnsupportedTransformationSuppliedAsPartOfDatasetOrAdditionalTransformations() {
 
         // Program expected return values
@@ -586,16 +615,16 @@ class DatasourceServiceTest extends TestBase {
                 $transformationInstance1
             ]);
             $this->fail("Should have thrown here");
-        } catch (UnsupportedDatasourceTransformationException $e) {
+        } catch (UnsupportedDatasourceTransformationException) {
             $this->assertTrue(true);
         }
-
-
     }
 
-
+    /**
+     * @throws NonExistentPrivilegeException|DatasourceNotUpdatableException|ObjectNotFoundException|ValidationException
+     * @throws AccessDeniedException|MissingScopeObjectIdForPrivilegeException|UnsupportedDatasetException
+     */
     public function testObjectNotFoundExceptionRaisedIfLoggedInUserAttemptsToAccessDatasourceWithNullAccountId() {
-
 
         // Login as superuser
         $this->securityService->returnValue("isSuperUserLoggedIn", true);
@@ -609,13 +638,13 @@ class DatasourceServiceTest extends TestBase {
         ]);
         $dataSourceInstance->returnValue("getAccountId", null);
 
-        // This should be fine as super user
+        // This should be fine as superuser
         $this->dataSourceService->updateDatasourceInstanceByKey("test", new DatasourceUpdate());
 
         // Set explicit account
         $dataSourceInstance->returnValue("getAccountId", 1);
 
-        // This should be fine as super user
+        // This should be fine as superuser
         $this->dataSourceService->updateDatasourceInstanceByKey("test", new DatasourceUpdate());
 
         // Now login as regular user
@@ -627,17 +656,16 @@ class DatasourceServiceTest extends TestBase {
         try {
             $this->dataSourceService->updateDatasourceInstanceByKey("test", new DatasourceUpdate());
             $this->fail("Should have thrown here");
-        } catch (ObjectNotFoundException $e) {
-            // Success
+        } catch (ObjectNotFoundException) {
+            $this->assertTrue(true);
         }
-
-        $this->assertTrue(true);
-
     }
 
-
+    /**
+     * @throws NonExistentPrivilegeException|ObjectNotFoundException|ValidationException
+     * @throws AccessDeniedException|MissingScopeObjectIdForPrivilegeException|UnsupportedDatasetException
+     */
     public function testNotUpdatableExceptionRaisedIfDatasourceNotUpdatableAndAttemptToUpdateIt() {
-
 
         // Login as superuser
         $this->securityService->returnValue("isSuperUserLoggedIn", true);
@@ -661,20 +689,25 @@ class DatasourceServiceTest extends TestBase {
         ]);
 
         try {
-            $this->dataSourceService->updateDatasourceInstanceByKey("test", $dataset, UpdatableDatasource::UPDATE_MODE_REPLACE);
+            $this->dataSourceService->updateDatasourceInstanceByKey(
+                "test",
+                $dataset,
+                UpdatableDatasource::UPDATE_MODE_REPLACE
+            );
             $this->fail("Should have thrown here");
-        } catch (DatasourceNotUpdatableException $e) {
+        } catch (DatasourceNotUpdatableException ) {
             $this->assertTrue(true);
         }
-
     }
 
-
+    /**
+     * @throws NonExistentPrivilegeException|DatasourceNotUpdatableException|ObjectNotFoundException|ValidationException
+     * @throws AccessDeniedException|MissingScopeObjectIdForPrivilegeException|UnsupportedDatasetException
+     */
     public function testCanUpdateDatasourceInstanceWithDatasourceUpdateObjectAndDatasourceCalledAppropriately() {
 
         // Login as superuser
         $this->securityService->returnValue("isSuperUserLoggedIn", true);
-
 
         // Program expected return values
         $dataSourceInstance = MockObjectProvider::instance()->getMockInstance(DatasourceInstance::class);
@@ -764,16 +797,16 @@ class DatasourceServiceTest extends TestBase {
             "add" => [new DatasourceUpdateResultItemValidationErrors(1, ["Bad add validation"])],
             "replace" => [new DatasourceUpdateResultItemValidationErrors(1, ["Bad replace validation"])]
         ]), $result);
-
-
     }
 
-
+    /**
+     * @throws NonExistentPrivilegeException|DatasourceNotUpdatableException|ObjectNotFoundException|ValidationException
+     * @throws AccessDeniedException|MissingScopeObjectIdForPrivilegeException|UnsupportedDatasetException
+     */
     public function testCanUpdateDatasourceTitleImportKeyAndFieldsIfUpdateWithStructureObjectPassedToUpdateMethod() {
 
         // Login as superuser
         $this->securityService->returnValue("isSuperUserLoggedIn", true);
-
 
         // Program expected return values
         $dataSourceInstance = MockObjectProvider::instance()->getMockInstance(DatasourceInstance::class);
@@ -860,16 +893,16 @@ class DatasourceServiceTest extends TestBase {
         $this->assertTrue($dataSource->methodWasCalled("update", [
             $deleteDatasource, UpdatableDatasource::UPDATE_MODE_DELETE
         ]));
-
-
     }
 
-
+    /**
+     * @throws NonExistentPrivilegeException|DatasourceNotUpdatableException|ObjectNotFoundException|ValidationException
+     * @throws AccessDeniedException|MissingScopeObjectIdForPrivilegeException|UnsupportedDatasetException
+     */
     public function testCanDoFullUpdateForImportKeyProjectAndAccount() {
 
         // Login as superuser
         $this->securityService->returnValue("isSuperUserLoggedIn", true);
-
 
         // Program expected return values
         $dataSourceInstance = MockObjectProvider::instance()->getMockInstance(DatasourceInstance::class);
@@ -957,17 +990,16 @@ class DatasourceServiceTest extends TestBase {
         $this->assertTrue($dataSource->methodWasCalled("update", [
             $deleteDatasource, UpdatableDatasource::UPDATE_MODE_DELETE
         ]));
-
-
     }
 
-
+    /**
+     * @throws NonExistentPrivilegeException|DatasourceNotUpdatableException|ObjectNotFoundException|ValidationException
+     * @throws AccessDeniedException|MissingScopeObjectIdForPrivilegeException|UnsupportedDatasetException
+     */
     public function testIdFieldsAreRemovedFromColumnListWhenAddingDataWithStructure() {
-
 
         // Login as superuser
         $this->securityService->returnValue("isSuperUserLoggedIn", true);
-
 
         // Program expected return values
         $dataSourceInstance = MockObjectProvider::instance()->getMockInstance(DatasourceInstance::class);
@@ -1001,10 +1033,12 @@ class DatasourceServiceTest extends TestBase {
         $this->assertTrue($dataSource->methodWasCalled("update", [
             $addDatasource, UpdatableDatasource::UPDATE_MODE_ADD
         ]));
-
-
     }
 
+    /**
+     * @throws NonExistentPrivilegeException|DatasourceNotUpdatableException|ObjectNotFoundException|ValidationException
+     * @throws AccessDeniedException|MissingScopeObjectIdForPrivilegeException|UnsupportedDatasetException
+     */
     public function testIndexesAreUpdatedCorrectlyOnDatasourceIfSuppliedInDataUpdateWithStructureForManagedTableDatasourceConfig() {
 
         // Login as superuser
@@ -1051,10 +1085,11 @@ class DatasourceServiceTest extends TestBase {
                 new Index(["age", "id"])
             ]
         ]));
-
     }
 
-
+    /**
+     * @throws ObjectNotFoundException
+     */
     public function testCanCheckIfImportKeyIsInUseByAnotherDatasourceInstance() {
 
         $newOne = new DatasourceInstance("mynewone", "My New One", "test");
@@ -1068,12 +1103,13 @@ class DatasourceServiceTest extends TestBase {
 
         $this->assertTrue($this->dataSourceService->importKeyAvailableForDatasourceInstance("mynewone", "testimport"));
         $this->assertFalse($this->dataSourceService->importKeyAvailableForDatasourceInstance("myothernewone", "testimport"));
-
     }
-
 
     /**
      * @doesNotPerformAssertions
+     *
+     * @throws AccessDeniedException|DatasourceNotUpdatableException|MissingScopeObjectIdForPrivilegeException
+     * @throws NonExistentPrivilegeException|ObjectNotFoundException|ValidationException|UnsupportedDatasetException
      */
     public function testAccessToDatasourceUpdateCheckedAgainstProjectPrivileges() {
 
@@ -1098,7 +1134,7 @@ class DatasourceServiceTest extends TestBase {
         try {
             $this->dataSourceService->updateDatasourceInstanceByKey("mynewone", new DatasourceUpdate([]));
             $this->fail("Should have thrown here");
-        } catch (AccessDeniedException $e) {
+        } catch (AccessDeniedException) {
         }
 
         // Check we can update data but not structure with update privilege
@@ -1111,7 +1147,7 @@ class DatasourceServiceTest extends TestBase {
         try {
             $this->dataSourceService->updateDatasourceInstanceByKey("mynewone", new DatasourceUpdateWithStructure("hello"));
             $this->fail("Should have thrown here");
-        } catch (AccessDeniedException $e) {
+        } catch (AccessDeniedException) {
         }
 
 
@@ -1121,11 +1157,13 @@ class DatasourceServiceTest extends TestBase {
         ]);
 
         $this->dataSourceService->updateDatasourceInstanceByKey("mynewone", new DatasourceUpdateWithStructure("hello"));
-
     }
 
+    /**
+     * @throws AccessDeniedException|DatasourceNotUpdatableException|MissingScopeObjectIdForPrivilegeException
+     * * @throws NonExistentPrivilegeException|ObjectNotFoundException|ValidationException
+     */
     public function testCanIssueFilteredDeleteForDatasourceInstanceByKey() {
-
 
         // Login as superuser
         $this->securityService->returnValue("isSuperUserLoggedIn", true);
@@ -1145,13 +1183,13 @@ class DatasourceServiceTest extends TestBase {
         $this->dataSourceService->filteredDeleteFromDatasourceInstanceByKey("test", $filterJunction);
 
         $this->assertTrue($dataSource->methodWasCalled("filteredDelete", [$filterJunction]));
-
-
     }
 
-
+    /**
+     * @throws AccessDeniedException|DatasourceNotUpdatableException|MissingScopeObjectIdForPrivilegeException
+     * * @throws NonExistentPrivilegeException|ObjectNotFoundException|ValidationException
+     */
     public function testCanIssueFilteredDeleteForDatasourceInstanceByImportKey() {
-
 
         // Login as superuser
         $this->securityService->returnValue("isSuperUserLoggedIn", true);
@@ -1172,10 +1210,7 @@ class DatasourceServiceTest extends TestBase {
         $this->dataSourceService->filteredDeleteFromDatasourceInstanceByImportKey("test-import", $filterJunction, 22);
 
         $this->assertTrue($dataSource->methodWasCalled("filteredDelete", [$filterJunction]));
-
-
     }
-
 
     public function testAccountOwnedDatasourcesAreReturnedAsTreeCorrectly() {
 
@@ -1186,7 +1221,10 @@ class DatasourceServiceTest extends TestBase {
          */
         $datasourceService = Container::instance()->get(DatasourceService::class);
 
-        $config = new SQLDatabaseDatasourceConfig("table", "test_custom", "", [new Field("value", null, null, Field::TYPE_STRING, true)]);
+        $config = new SQLDatabaseDatasourceConfig(
+            "table",
+            "test_custom", "", [new Field("value", null, null, Field::TYPE_STRING, true)]
+        );
         $accountDatasource = new DatasourceInstance("test-ds", "Test Datasource", "custom", $config, "sql");
         $accountDatasource->setAccountId(1);
         $accountDatasource->save();
@@ -1195,8 +1233,6 @@ class DatasourceServiceTest extends TestBase {
 
         $tree = $datasourceService->getDatasetTreeForDatasourceKey("test-ds");
         $this->assertEquals(new DatasetTree($accountDSItem), $tree);
-
-
     }
 
     public function testSnapshotsAreTraversedCorrectlyWithBuildingDatasetsIncludedInTree() {
@@ -1210,13 +1246,33 @@ class DatasourceServiceTest extends TestBase {
 
         $derivedDatasetInstance = new DatasetInstance(new DatasetInstanceSummary("Derived Dataset", "test"), 1);
         $derivedDatasetInstance->save();
-        $derivedDatasetItem = new DataSearchItem("datasetinstance", $derivedDatasetInstance->getId(), "Derived Dataset", null, "Sam Davis Design");
+        $derivedDatasetItem = new DataSearchItem(
+            "datasetinstance",
+            $derivedDatasetInstance->getId(),
+            "Derived Dataset",
+            null,
+            "Sam Davis Design"
+        );
 
-        $snapshot = new DataProcessorInstance("test-snap", "Test Snapshot", "tabulardatasetsnapshot", [], null, null, "DatasetInstance", $derivedDatasetInstance->getId());
+        $snapshot = new DataProcessorInstance(
+            "test-snap",
+            "Test Snapshot",
+            "tabulardatasetsnapshot",
+            [],
+            null,
+            null,
+            "DatasetInstance",
+            $derivedDatasetInstance->getId()
+        );
         $snapshot->setAccountId(1);
         $snapshot->save();
 
-        $config = new SQLDatabaseDatasourceConfig("table", "test_snap_latest", "", [new Field("value", null, null, Field::TYPE_STRING, true)]);
+        $config = new SQLDatabaseDatasourceConfig(
+            "table",
+            "test_snap_latest",
+            "",
+            [new Field("value", null, null, Field::TYPE_STRING, true)]
+        );
         $snapshotDatasource = new DatasourceInstance("test-snap_latest", "Latest Snapshot", "snapshot", $config, "sql");
         $snapshotDatasource->setAccountId(1);
         $snapshotDatasource->save();
@@ -1225,6 +1281,5 @@ class DatasourceServiceTest extends TestBase {
 
         $tree = $datasourceService->getDatasetTreeForDatasourceKey("test-snap_latest");
         $this->assertEquals(new DatasetTree($snapshotItem, new DatasetTree($derivedDatasetItem)), $tree);
-
     }
 }
