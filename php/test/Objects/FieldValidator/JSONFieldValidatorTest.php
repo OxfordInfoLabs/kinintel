@@ -7,6 +7,7 @@ use Kinintel\Objects\FieldValidator\JSONFieldValidator;
 use Kinintel\Services\Taxonomy\ValidatableTaxonomyService;
 use Kinintel\ValueObjects\Datasource\Update\DatasourceUpdateField;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 include_once "autoloader.php";
 
@@ -100,6 +101,104 @@ class JSONFieldValidatorTest extends TestCase {
         $this->assertTrue($validator->validateValue(json_encode($data), $this->field));
     }
 
+    public function testTaxonomyKeysFromJSONAreMergedWithConfiguredKeysAndDeduplicated() {
+
+        $configuredTaxonomyKeys = ["people", "organisations"];
+
+        $data = [
+            "name" => "Mark",
+            "age" => 12,
+            "taxonomy_keys" => ["addresses", "people", "locations"]
+        ];
+
+        $expectedData = [
+            "name" => "Mark",
+            "age" => 12,
+        ];
+
+        $expectedTaxonomyKeys = [
+            "people",
+            "organisations",
+            "addresses",
+            "locations"
+        ];
+
+        $validatableTaxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $validatableTaxonomyService->expects($this->once())
+            ->method('validateArrayAgainstValidatableTaxonomies')
+            ->with(
+                dataArray: $expectedData,
+                taxonomyKeys: $expectedTaxonomyKeys
+            )
+            ->willReturn([]);
+
+        $validator = new JSONFieldValidator(
+            taxonomyKeys: $configuredTaxonomyKeys,
+        );
+
+        $validator->setValidatableTaxonomyService($validatableTaxonomyService);
+
+        $this->assertTrue($validator->validateValue(json_encode($data), $this->field));
+    }
+
+    public function testNonArrayTaxonomyKeysFromJSONThrowsException() {
+
+        $data = [
+            "name" => "Mark",
+            "age" => 12,
+            "taxonomy_keys" => "invalid"
+        ];
+
+        $validatableTaxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $validatableTaxonomyService->expects($this->never())
+            ->method('validateArrayAgainstValidatableTaxonomies');
+
+        $validator = new JSONFieldValidator();
+
+        $validator->setValidatableTaxonomyService($validatableTaxonomyService);
+
+        $this->assertEquals(
+            "Invalid json value supplied for bingo. Supplied taxonomy_keys to be an array.",
+            $validator->validateValue(json_encode($data), $this->field)
+        );
+    }
+
+    public function testNonStringTaxonomyKeysFromJSONAreIgnored() {
+
+        $data = [
+            "name" => "Mark",
+            "age" => 12,
+            "taxonomy_keys" => ["people", 123, true]
+        ];
+
+        $expectedData = [
+            "name" => "Mark",
+            "age" => 12,
+        ];
+
+        $expectedTaxonomyKeys = [
+            "people"
+        ];
+
+        $validatableTaxonomyService = $this->createMock(ValidatableTaxonomyService::class);
+
+        $validatableTaxonomyService->expects($this->once())
+            ->method('validateArrayAgainstValidatableTaxonomies')
+            ->with(
+                dataArray: $expectedData,
+                taxonomyKeys: $expectedTaxonomyKeys
+            )
+            ->willReturn([]);
+
+        $validator = new JSONFieldValidator();
+
+        $validator->setValidatableTaxonomyService($validatableTaxonomyService);
+
+        $this->assertTrue($validator->validateValue(json_encode($data), $this->field));
+    }
+
     public function testTaxonomyValidationReturnsErrorsWhenDataFailsSchemaValidation() {
 
         $taxonomyKeys = ["people"];
@@ -171,7 +270,7 @@ class JSONFieldValidatorTest extends TestCase {
 
         $validatableTaxonomyService->expects($this->once())
             ->method('validateArrayAgainstValidatableTaxonomies')
-            ->willThrowException(new \RuntimeException("Taxonomy schema could not be loaded."));
+            ->willThrowException(new RuntimeException("Taxonomy schema could not be loaded."));
 
         $validator = new JSONFieldValidator(
             taxonomyKeys: ["people"],
