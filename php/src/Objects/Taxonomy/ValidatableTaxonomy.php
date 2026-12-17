@@ -24,7 +24,7 @@ class ValidatableTaxonomy extends ActiveRecord {
     /**
      * @var array
      * @json
-     * @sqlType JSON
+     * @sqlType LONGTEXT
      */
     private array $taxonomySchema;
 
