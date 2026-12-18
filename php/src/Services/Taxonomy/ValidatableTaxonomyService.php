@@ -109,16 +109,6 @@ class ValidatableTaxonomyService {
     }
 
     /**
-     * Function to get all validatable taxonomies (For test purposes only).
-     *
-     * @return array
-     * @throws ObjectNotFoundException
-     */
-    public function getAllValidatableTaxonomies(): array {
-        return ValidatableTaxonomy::filter();
-    }
-
-    /**
      * Function to create a new taxonomy schema object.
      *
      * Provide the taxonomy schema as an array following the

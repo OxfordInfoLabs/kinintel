@@ -20,6 +20,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
 
     private ValidatableTaxonomyService $validateableSchemaService;
     private Validator $validator;
+    private array $createdTaxonomyKeys = [];
 
     public function setUp(): void {
 
@@ -42,6 +43,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
         $this->validateableSchemaService = new ValidatableTaxonomyService(
             $this->validator
         );
+
+        $this->createdTaxonomyKeys = [];
     }
 
     /**
@@ -49,11 +52,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
      */
     public function tearDown(): void {
 
-        $allSchemas = $this->validateableSchemaService->getAllValidatableTaxonomies();
-
         // delete all created taxonomy schemas
-        foreach ($allSchemas as $schema) {
-            $this->validateableSchemaService->removeValidatableTaxonomy($schema->getTaxonomyKey());
+        foreach ($this->createdTaxonomyKeys as $taxonomyKey) {
+            $this->validateableSchemaService->removeValidatableTaxonomy($taxonomyKey);
         }
     }
 
@@ -73,6 +74,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ],
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         $this->assertEquals("nameValidationTest", $schemaKey);
 
@@ -106,6 +109,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("numericTest", $schemaKey);
 
         $schema = $this->validateableSchemaService->getValidatableTaxonomy("numericTest");
@@ -137,6 +142,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ],
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         $this->assertEquals("alphanumericTest", $schemaKey);
 
@@ -170,6 +177,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("multipleTest", $schemaKey);
 
         $schema = $this->validateableSchemaService->getValidatableTaxonomy("multipleTest");
@@ -202,6 +211,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("dateTest", $schemaKey);
 
         $schema = $this->validateableSchemaService->getValidatableTaxonomy("dateTest");
@@ -233,6 +244,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ],
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         $this->assertEquals("equalsTest", $schemaKey);
 
@@ -269,6 +282,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ],
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         $this->assertEquals("lengthTest", $schemaKey);
 
@@ -314,6 +329,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("rangeTest", $schemaKey);
 
         $schema = $this->validateableSchemaService->getValidatableTaxonomy("rangeTest");
@@ -358,6 +375,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("regexpTest", $schemaKey);
 
         $schema = $this->validateableSchemaService->getValidatableTaxonomy("regexpTest");
@@ -394,6 +413,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("eitherTest", $schemaKey);
 
         $schema = $this->validateableSchemaService->getValidatableTaxonomy("eitherTest");
@@ -425,6 +446,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ]
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         $this->assertEquals("requiredFieldTest", $schemaKey);
 
@@ -468,6 +491,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ]
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         $this->assertEquals("valuesTest", $schemaKey);
 
@@ -524,6 +549,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ]
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         $this->assertEquals("itemTypeTest", $schemaKey);
 
@@ -582,6 +609,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("itemTypeReferenceTest", $schemaKey);
 
         $schema = $this->validateableSchemaService->getValidatableTaxonomy("itemTypeReferenceTest");
@@ -629,6 +658,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ]
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         $this->assertEquals("specialCaseTest", $schemaKey);
 
@@ -790,6 +821,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             taxonomySchema: $validationDefinition
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("mixtureTest", $schemaKey);
 
         $schema = $this->validateableSchemaService->getValidatableTaxonomy("mixtureTest");
@@ -809,7 +842,7 @@ class ValidatableTaxonomyServiceTest extends TestBase {
      */
     public function testSavingAnTaxonomySchemaWithAndExistingKeyThrowsAnException() {
 
-        $this->validateableSchemaService->createValidatableTaxonomy(
+        $schemaKey = $this->validateableSchemaService->createValidatableTaxonomy(
             taxonomyKey: "existingKeyTest",
             taxonomySchema: [
                 [
@@ -818,6 +851,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ]
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         try {
             $this->validateableSchemaService->createValidatableTaxonomy(
@@ -1667,6 +1702,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("validateDataArrayTaxonomyTest", $schemaKey);
 
         $dataArray = [
@@ -1723,6 +1760,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey1;
+        $this->createdTaxonomyKeys[] = $schemaKey2;
+
         $this->assertEquals("multipleValidateTaxonomyTest2", $schemaKey2);
 
         $dataArray = [
@@ -1773,6 +1813,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ]
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         $this->assertEquals("validateInvalidDataArrayTaxonomyTest", $schemaKey);
 
@@ -1832,6 +1874,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ]
             ]
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey;
 
         $this->assertEquals("validateMultipleInvalidFieldsTest", $schemaKey);
 
@@ -1899,6 +1943,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("validateDataArrayTaxonomyTest", $schemaKey);
 
         $dataArray = [
@@ -1947,6 +1993,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ],
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey1;
+        $this->createdTaxonomyKeys[] = $schemaKey2;
+
         $combinedSchema = $this->validateableSchemaService->getCombinedValidatableTaxonomySchema(
             [$schemaKey1, $schemaKey2]
         );
@@ -1991,6 +2040,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ],
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey1;
+        $this->createdTaxonomyKeys[] = $schemaKey2;
+
         $combinedSchema = $this->validateableSchemaService->getCombinedValidatableTaxonomySchema(
             [$schemaKey1, $schemaKey2]
         );
@@ -2033,6 +2085,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ],
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey1;
+        $this->createdTaxonomyKeys[] = $schemaKey2;
+
         $this->expectException(TaxonomySchemaCollisionException::class);
         $this->expectExceptionMessage("Taxonomy schema collision: field 'test1' for validator 'required'");
         $this->validateableSchemaService->getCombinedValidatableTaxonomySchema(
@@ -2064,6 +2119,9 @@ class ValidatableTaxonomyServiceTest extends TestBase {
                 ]
             ],
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey1;
+        $this->createdTaxonomyKeys[] = $schemaKey2;
 
         $combinedSchema = $this->validateableSchemaService->getCombinedValidatableTaxonomySchema(
             [$schemaKey1, $schemaKey2]
@@ -2109,6 +2167,8 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ]
         );
 
+        $this->createdTaxonomyKeys[] = $schemaKey;
+
         $this->assertEquals("existentTest", $schemaKey);
 
         $this->expectException(ObjectNotFoundException::class);
@@ -2152,6 +2212,10 @@ class ValidatableTaxonomyServiceTest extends TestBase {
             ],
             taxonomyGroupId: 2,
         );
+
+        $this->createdTaxonomyKeys[] = $schemaKey1;
+        $this->createdTaxonomyKeys[] = $schemaKey2;
+        $this->createdTaxonomyKeys[] = $schemaKey3;
 
         // get all schemas for group id 1
         $schemas = $this->validateableSchemaService->getValidatableTaxonomiesForGroupId(1);
